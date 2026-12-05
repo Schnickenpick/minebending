@@ -96,7 +96,7 @@ if (-not $mode -or $mode -eq "curseforge") {
     $cfInstance = Find-CurseForgeInstance
     if (-not $cfInstance -and ($mode -eq "curseforge" -or (Get-CurseForgeInstancesDir))) {
         if ($Interactive) { $cfInstance = Request-CurseForgeInstance }
-        elseif ($mode -eq "curseforge") { throw "CurseForge mode but no profile found (set MB_CF_INSTANCE)" }
+        elseif ($mode -eq "curseforge") { throw "No CurseForge profile '$ProfileName' (Minecraft $McVersion, Fabric) found in %USERPROFILE%\curseforge\minecraft\Instances. Create it in CurseForge first (or set MB_CF_INSTANCE to its folder)." }
     }
     $mode = if ($cfInstance) { "curseforge" } else { "launcher" }
 }

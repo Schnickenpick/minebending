@@ -15,4 +15,5 @@ if errorlevel 1 (
   echo.
   echo Something went wrong - see the messages above.
   if not defined MB_NO_LAUNCH pause
+  exit /b 1
 )
