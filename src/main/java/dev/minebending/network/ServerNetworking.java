@@ -3,6 +3,7 @@ package dev.minebending.network;
 import dev.minebending.air.AirBending;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.fire.FireBending;
+import dev.minebending.water.WaterBending;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
@@ -35,6 +36,13 @@ public final class ServerNetworking {
             case SHIELD_START -> AirBending.shieldStart(player);
             case SHIELD_STOP -> AirBending.shieldStop(player);
             case TORNADO -> AirBending.tornado(player, p.direction());
+            case WATER_DRAW -> WaterBending.draw(player, p.hand(), p.origin(), p.direction());
+            case WATER_THROW -> WaterBending.throwOrb(player, p.hand(), p.velocity());
+            case WATER_DROP -> WaterBending.drop(player, p.hand());
+            case WAVE -> WaterBending.wave(player, p.direction());
+            case FREEZE -> WaterBending.freeze(player);
+            case WATER_SHIELD_START -> WaterBending.shieldStart(player);
+            case WATER_SHIELD_STOP -> WaterBending.shieldStop(player);
         }
     }
 }

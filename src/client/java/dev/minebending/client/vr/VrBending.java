@@ -5,11 +5,13 @@ import dev.minebending.client.ClientBending;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.client.fx.AirFx;
 import dev.minebending.client.fx.FireFx;
+import dev.minebending.client.fx.WaterFx;
 import dev.minebending.gesture.AirGestureRecognizer;
 import dev.minebending.gesture.FireGestureRecognizer;
 import dev.minebending.gesture.GestureEvent;
 import dev.minebending.gesture.GestureRecognizer;
 import dev.minebending.gesture.Vec;
+import dev.minebending.gesture.WaterGestureRecognizer;
 import dev.minebending.network.BendPayload.Action;
 import java.util.EnumMap;
 import java.util.Map;
@@ -25,7 +27,7 @@ import org.vivecraft.api.data.VRBodyPartData;
 import org.vivecraft.api.data.VRPose;
 
 /**
- * VR bending (earth, fire, air). Only loaded when Vivecraft is installed (see MinebendingClient).
+ * VR bending (earth, fire, air, water). Only loaded when Vivecraft is installed (see MinebendingClient).
  *
  * <p>While an earthbender's hand is empty, its grip button belongs to bending (Vivecraft's "interact" for that hand,
  * instead of scrolling the hotbar). Hand poses go into the {@link GestureRecognizer} every tick; recognized gestures
@@ -36,6 +38,7 @@ public final class VrBending {
     private static final GestureRecognizer RECOGNIZER = new GestureRecognizer();
     private static final FireGestureRecognizer FIRE = new FireGestureRecognizer();
     private static final AirGestureRecognizer AIR = new AirGestureRecognizer();
+    private static final WaterGestureRecognizer WATER = new WaterGestureRecognizer();
 
     private VrBending() {}
 
@@ -55,7 +58,7 @@ public final class VrBending {
 
         @Override
         public boolean isActive(LocalPlayer player, InteractionHand hand, Vec3 handPos) {
-            return (ClientBending.isEarthbender() || ClientBending.isFirebender() || ClientBending.isAirbender())
+            return (ClientBending.isEarthbender() || ClientBending.isFirebender() || ClientBending.isAirbender() || ClientBending.isWaterbender())
                     && player.getItemInHand(hand).isEmpty();
         }
 
@@ -90,6 +93,7 @@ public final class VrBending {
         boolean active = mc.player != null && api.isVRActive();
         if (!active || !ClientBending.isFirebender()) stopFire();
         if (!active || !ClientBending.isAirbender()) stopAir();
+        if (!active || !ClientBending.isWaterbender()) stopWater();
         if (!active || !ClientBending.isEarthbender()) RECOGNIZER.reset();
         if (!active) return;
         VRPose room = api.getPostTickRoomPose();
@@ -101,6 +105,10 @@ public final class VrBending {
         }
         if (ClientBending.isAirbender()) {
             tickAir(mc, api, room, world);
+            return;
+        }
+        if (ClientBending.isWaterbender()) {
+            tickWater(mc, api, room, world);
             return;
         }
         if (!ClientBending.isEarthbender()) return;
@@ -229,6 +237,58 @@ public final class VrBending {
         for (AirGestureRecognizer.Event e : AIR.reset()) {
             if (e.type() == AirGestureRecognizer.Type.SHIELD_STOP) {
                 ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------------- water
+    private static void tickWater(Minecraft mc, VRClientAPI api, VRPose room, VRPose world) {
+        WaterGestureRecognizer.Sample main = waterSample(room, world, InteractionHand.MAIN_HAND);
+        WaterGestureRecognizer.Sample off = waterSample(room, world, InteractionHand.OFF_HAND);
+        for (WaterGestureRecognizer.Event e : WATER.tick(main, off)) {
+            InteractionHand hand = e.hand() == WaterGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            VRBodyPartData h = world.getHand(hand);
+            VRBodyPartData head = world.getHead();
+            switch (e.type()) {
+                case DRAW -> ClientBending.send(Action.WATER_DRAW, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                case THROW -> ClientBending.send(Action.WATER_THROW, hand, h.getPos(), h.getDir(), toVec3(e.vector()));
+                case DROP -> ClientBending.send(Action.WATER_DROP, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                case WAVE -> {
+                    Vec3 dir = toVec3(e.vector());
+                    ClientBending.send(Action.WAVE, hand, head.getPos(), dir.lengthSqr() > 1e-4 ? dir : head.getDir(), Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), 0.08f);
+                }
+                case FREEZE -> {
+                    ClientBending.send(Action.FREEZE, hand, head.getPos(), head.getDir(), Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), 0.1f);
+                }
+                case SHIELD_START -> ClientBending.send(Action.WATER_SHIELD_START, hand, head.getPos(), head.getDir(), Vec3.ZERO);
+                case SHIELD_STOP -> ClientBending.send(Action.WATER_SHIELD_STOP, hand, head.getPos(), head.getDir(), Vec3.ZERO);
+            }
+            api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.05f);
+        }
+        // droplets in a gripping hand: water is ready
+        if (mc.level != null) {
+            for (InteractionHand hand : InteractionHand.values()) {
+                if (GRIP.getOrDefault(hand, false)) WaterFx.palm(mc.level, world.getHand(hand).getPos());
+            }
+        }
+    }
+
+    private static WaterGestureRecognizer.Sample waterSample(VRPose room, VRPose world, InteractionHand hand) {
+        VRBodyPartData r = room.getHand(hand);
+        VRBodyPartData w = world.getHand(hand);
+        boolean holding = ClientBending.heldOrb(hand) != null;
+        boolean grip = GRIP.getOrDefault(hand, false);
+        // the raycast only matters while gripping with an empty hand
+        boolean aiming = grip && !holding && ClientBending.aimsAtWater(w.getPos(), w.getDir());
+        return new WaterGestureRecognizer.Sample(grip, toVec(r.getPos()), toVec(w.getPos()), holding, aiming);
+    }
+
+    private static void stopWater() {
+        for (WaterGestureRecognizer.Event e : WATER.reset()) {
+            if (e.type() == WaterGestureRecognizer.Type.SHIELD_STOP) {
+                ClientBending.send(Action.WATER_SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
             }
         }
     }

@@ -17,7 +17,8 @@ import net.minecraft.world.phys.Vec3;
 public record FxPayload(Kind kind, Vec3 pos, Vec3 dir) implements CustomPacketPayload {
     public enum Kind {
         BURST, STEAM, NOVA, OVERHEAT,
-        AIR_BLAST, AIR_JUMP, TORNADO, AIR_DEFLECT, AIR_EXHAUSTED   // air
+        AIR_BLAST, AIR_JUMP, TORNADO, AIR_DEFLECT, AIR_EXHAUSTED,  // air
+        WATER_SPLASH, WATER_DRAW, WATER_WAVE, WATER_FREEZE  // water
     }
 
     public static final Type<FxPayload> TYPE = new Type<>(Minebending.id("fx"));
