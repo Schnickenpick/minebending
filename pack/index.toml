@@ -52,7 +52,7 @@ metafile = true
 
 [[files]]
 file = "mods/minebending.jar"
-hash = "15eefcecc707355353173188c91f2c9de6d62b49e3eaf9f70d11d9f0f9156d89"
+hash = "3a44624d6f61ce72d790928e2d8218b98cfdf4451f58dad278c2a0548fba382a"
 
 [[files]]
 file = "mods/modmenu.pw.toml"
