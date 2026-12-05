@@ -3,6 +3,7 @@ package dev.minebending.registry;
 import dev.minebending.Minebending;
 import dev.minebending.earth.BentBlockEntity;
 import dev.minebending.fire.FireballEntity;
+import dev.minebending.fire.LightningArcEntity;
 import dev.minebending.water.WaterOrbEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -36,6 +37,15 @@ public final class ModEntities {
                     .noSummon()
                     .clientTrackingRange(8)
                     .updateInterval(1));          // every tick: held orbs follow the hand smoothly
+
+    public static final EntityType<LightningArcEntity> LIGHTNING_ARC = register("lightning_arc",
+            EntityType.Builder.<LightningArcEntity>of(LightningArcEntity::new, MobCategory.MISC)
+                    .sized(0.2f, 0.2f)
+                    .noLootTable()
+                    .noSummon()
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(20));         // never moves
 
     private ModEntities() {}
 

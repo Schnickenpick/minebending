@@ -40,6 +40,15 @@ public final class BendingCommands {
                         .executes(ctx -> info(ctx.getSource()))));
     }
 
+    /** Make {@code p} a bender of {@code element} (command and element screen). */
+    public static void setElement(ServerPlayer p, Element element) {
+        p.setAttached(BendingAttachments.ELEMENT, element);
+        Cooldowns.clear(p.getUUID());
+        p.sendSystemMessage(Component.literal("You are now a" + (element == Element.AIR || element == Element.EARTH ? "n " : " "))
+                .append(Component.literal(element.getSerializedName() + "bender").withStyle(element.color()))
+                .append(Component.literal(".")));
+    }
+
     private static int choose(CommandContext<CommandSourceStack> ctx, Collection<ServerPlayer> players) throws CommandSyntaxException {
         String id = StringArgumentType.getString(ctx, "element");
         Element element = Element.byId(id);
@@ -47,13 +56,7 @@ public final class BendingCommands {
             ctx.getSource().sendFailure(Component.literal("Unknown element '" + id + "'. Choose earth, fire, air or water."));
             return 0;
         }
-        for (ServerPlayer p : players) {
-            p.setAttached(BendingAttachments.ELEMENT, element);
-            Cooldowns.clear(p.getUUID());
-            p.sendSystemMessage(Component.literal("You are now a" + (element == Element.AIR || element == Element.EARTH ? "n " : " "))
-                    .append(Component.literal(element.getSerializedName() + "bender").withStyle(element.color()))
-                    .append(element.implemented() ? Component.literal(".") : Component.literal(" (no moves yet, earth comes first).")));
-        }
+        for (ServerPlayer p : players) setElement(p, element);
         if (players.size() > 1 || !players.contains(ctx.getSource().getPlayer())) {
             ctx.getSource().sendSuccess(() -> Component.literal("Set " + players.size() + " player(s) to " + element.getSerializedName()), true);
         }

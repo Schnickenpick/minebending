@@ -30,6 +30,17 @@ public final class DesktopControls {
     private static final KeyMapping MOVE_2 = key("move_2", GLFW.GLFW_KEY_X);
     private static final KeyMapping MOVE_3 = key("move_3", GLFW.GLFW_KEY_V);
     private static final KeyMapping MOVE_4 = key("move_4", GLFW.GLFW_KEY_G);
+    private static final KeyMapping MOVE_5 = key("move_5", GLFW.GLFW_KEY_B);
+    private static final KeyMapping CHOOSE = key("choose_element", GLFW.GLFW_KEY_K);
+
+    // lightning (fire, key B): hold and swirl the mouse to charge, aim, release to strike
+    private static final dev.minebending.gesture.SwirlTracker SWIRL = new dev.minebending.gesture.SwirlTracker();
+    private static boolean lightningHeld, lightningDone;
+    private static int lightningTicks, chargedAt = -1;
+    private static float prevYaw, prevPitch;
+
+    /** Ticks until we check whether to show the element screen after joining (attachments sync shortly after join). */
+    private static int joinCheck = -1;
 
     /** Throw speed in "hand m/s" so the server scales it like a VR punch (~2 blocks/tick). */
     private static final double DESKTOP_THROW_SPEED = 7.0;
@@ -43,13 +54,23 @@ public final class DesktopControls {
         return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.minebending." + name, InputConstants.Type.KEYSYM, glfwKey, CATEGORY));
     }
 
-    public static void init() {}
+    public static void init() {
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> joinCheck = 40);
+    }
 
     public static void tick(Minecraft mc) {
         LocalPlayer p = mc.player;
+        if (p != null && joinCheck >= 0 && --joinCheck < 0 && mc.gui.screen() == null
+                && dev.minebending.bending.BendingAttachments.element(p) == null) {
+            mc.gui.setScreen(new dev.minebending.client.gui.ElementScreen());      // first time here: pick an element
+        }
+        while (CHOOSE.consumeClick()) {
+            if (p != null && mc.gui.screen() == null) mc.gui.setScreen(new dev.minebending.client.gui.ElementScreen());
+        }
         if (p == null || mc.gui.screen() != null) {
             drain();
             stopChannels();
+            stopLightning();
             stopAir();
             stopWater();
             return;
@@ -61,7 +82,10 @@ public final class DesktopControls {
         else if (ClientBending.isAirbender()) air(eye, look);
         else if (ClientBending.isWaterbender()) water(eye, look);
         else drain();
-        if (!ClientBending.isFirebender()) stopChannels();
+        if (!ClientBending.isFirebender()) {
+            stopChannels();
+            stopLightning();
+        }
         if (!ClientBending.isAirbender()) stopAir();
         if (!ClientBending.isWaterbender()) stopWater();
     }
@@ -97,6 +121,9 @@ public final class DesktopControls {
             ClientBending.send(flame ? Action.FLAME_START : Action.FLAME_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
             flameSent = flame;
         }
+        tickLightning(p, eye, look);
+        if (lightningHeld) return;          // lightning takes both hands: no other fire moves meanwhile
+
         boolean jets = MOVE_3.isDown();
         if (jets != jetsSent) {
             ClientBending.send(jets ? Action.JETS_START : Action.JETS_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
@@ -161,6 +188,60 @@ public final class DesktopControls {
         waterShieldSent = false;
     }
 
+    private static void tickLightning(LocalPlayer p, Vec3 eye, Vec3 look) {
+        while (MOVE_5.consumeClick()) { }
+        boolean down = MOVE_5.isDown();
+        if (down && !lightningHeld) {
+            lightningHeld = true;
+            lightningDone = false;
+            lightningTicks = 0;
+            chargedAt = -1;
+            SWIRL.reset();
+            int charge = dev.minebending.fire.FireBending.lightningChargeTicks(p.level());
+            SWIRL.chargeTicks = charge;
+            SWIRL.minTurn = charge < dev.minebending.fire.FireBending.LIGHTNING_CHARGE ? 1.5 * Math.PI : 3 * Math.PI;
+            prevYaw = p.getYRot();
+            prevPitch = p.getXRot();
+            stopChannels();
+            ClientBending.send(Action.LIGHTNING_CHARGE, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        }
+        if (!lightningHeld) return;
+        lightningTicks++;
+        double dYaw = net.minecraft.util.Mth.wrapDegrees(p.getYRot() - prevYaw), dPitch = p.getXRot() - prevPitch;
+        prevYaw = p.getYRot();
+        prevPitch = p.getXRot();
+        if (!lightningDone) {
+            dev.minebending.gesture.SwirlTracker.Result r = SWIRL.tick(dYaw, dPitch);
+            if (r == dev.minebending.gesture.SwirlTracker.Result.BROKEN) cancelLightning();          // fizzle
+            else if (r == dev.minebending.gesture.SwirlTracker.Result.CHARGED && chargedAt < 0) chargedAt = lightningTicks;
+            if (chargedAt >= 0 && lightningTicks - chargedAt > 60) cancelLightning();                // held too long: overload
+        }
+        if (!down) {
+            if (!lightningDone) {
+                if (chargedAt >= 0) {
+                    Vec3 side = new Vec3(-look.z, 0, look.x).normalize().scale(0.3);
+                    Vec3 from = eye.add(side).add(0, -0.2, 0);
+                    Vec3 dir = eye.add(look.scale(40)).subtract(from).normalize();
+                    ClientBending.send(Action.LIGHTNING_STRIKE, InteractionHand.MAIN_HAND, from, dir, Vec3.ZERO);
+                } else {
+                    cancelLightning();
+                }
+            }
+            lightningHeld = false;
+        }
+    }
+
+    /** Abort a lightning charge (menu opened, element changed). */
+    private static void stopLightning() {
+        if (lightningHeld && !lightningDone) cancelLightning();
+        lightningHeld = false;
+    }
+
+    private static void cancelLightning() {
+        ClientBending.send(Action.LIGHTNING_CANCEL, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        lightningDone = true;
+    }
+
     /** Make sure no flame/jets keep running when a menu opens or the element changes. */
     private static void stopChannels() {
         if (flameSent) ClientBending.send(Action.FLAME_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
@@ -169,6 +250,7 @@ public final class DesktopControls {
     }
 
     private static void drain() {
+        while (MOVE_5.consumeClick()) { }
         while (MOVE_1.consumeClick()) { }
         while (MOVE_2.consumeClick()) { }
         while (MOVE_3.consumeClick()) { }

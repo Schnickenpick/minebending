@@ -19,6 +19,13 @@ public final class Cooldowns {
         return true;
     }
 
+    /** Is the move off cooldown (without starting it)? */
+    public static boolean ready(UUID player, String move, long now) {
+        Map<String, Long> moves = READY_AT.get(player);
+        Long ready = moves == null ? null : moves.get(move);
+        return ready == null || now >= ready;
+    }
+
     public static void clear(UUID player) { READY_AT.remove(player); }
 
     public static void clearAll() { READY_AT.clear(); }

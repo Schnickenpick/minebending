@@ -42,10 +42,15 @@ public final class FireFx {
         for (Player p : level.players()) {
             if (p.distanceToSqr(cam) > VISIBLE_RANGE * VISIBLE_RANGE) continue;
             byte state = BendingAttachments.fireState(p);
-            if (state == 0) continue;
+            if (state == 0) {
+                CHARGE_START.remove(p.getId());
+                continue;
+            }
             if ((state & FireBending.FLAME_MAIN) != 0) flameStream(level, r, p, InteractionHand.MAIN_HAND);
             if ((state & FireBending.FLAME_OFF) != 0) flameStream(level, r, p, InteractionHand.OFF_HAND);
             if ((state & FireBending.JETS) != 0) jets(level, r, p);
+            if ((state & FireBending.LIGHTNING) != 0) lightningCharge(level, r, p);
+            else CHARGE_START.remove(p.getId());
         }
         Iterator<Anim> it = ANIMS.iterator();
         while (it.hasNext()) if (!it.next().tick(level, r)) it.remove();
@@ -100,6 +105,48 @@ public final class FireFx {
         }
     }
 
+    /** Game time each player started charging (client-side, for the growing intensity). */
+    private static final java.util.Map<Integer, Long> CHARGE_START = new java.util.HashMap<>();
+
+    /** Lightning gathering: sparks crackle around both hands and arcs jump between them, growing as it charges. */
+    private static void lightningCharge(ClientLevel level, RandomSource r, Player p) {
+        long now = level.getGameTime();
+        long start = CHARGE_START.computeIfAbsent(p.getId(), k -> now);
+        double progress = Math.min(1.0, (now - start) / (double) FireBending.lightningChargeTicks(level));
+        Vec3 a, b;
+        if (dev.minebending.vr.ServerVr.isVrPlayer(p)) {
+            a = dev.minebending.vr.ServerVr.handPosition(p, InteractionHand.MAIN_HAND);
+            b = dev.minebending.vr.ServerVr.handPosition(p, InteractionHand.OFF_HAND);
+            if (a == null || b == null) return;
+        } else {
+            Vec3 look = p.getLookAngle();
+            Vec3 side = new Vec3(-look.z, 0, look.x).normalize().scale(0.3);
+            Vec3 c = p.getEyePosition().add(look.multiply(1, 0, 1).normalize().scale(0.5)).add(0, -0.55, 0);
+            double swirl = now * 0.5;
+            Vec3 bob = new Vec3(0, Math.sin(swirl) * 0.1, 0);
+            a = c.add(side).add(bob);
+            b = c.subtract(side).subtract(bob);
+        }
+        int sparks = 1 + (int) (progress * 4);
+        for (Vec3 hand : new Vec3[] {a, b}) {
+            for (int i = 0; i < sparks; i++) add(level, ParticleTypes.ELECTRIC_SPARK, hand.add(spread(r, 0.12)), spread(r, 0.05));
+        }
+        // an arc between the hands: a jagged line of sparks, re-drawn every tick so it crackles
+        if (r.nextDouble() < 0.35 + progress * 0.65) {
+            Vec3 d = b.subtract(a);
+            int n = Math.max(4, (int) (d.length() / 0.06));
+            for (int i = 1; i < n; i++) {
+                double f = (double) i / n;
+                double wild = Math.sin(Math.PI * f) * 0.08;
+                add(level, ParticleTypes.ELECTRIC_SPARK, a.add(d.scale(f)).add(spread(r, wild)), Vec3.ZERO);
+            }
+        }
+        if (progress >= 1 && r.nextInt(2) == 0) {      // fully charged: bright sparks spit off the hands
+            Vec3 hand = r.nextBoolean() ? a : b;
+            add(level, ParticleTypes.END_ROD, hand, randomUnit(r).scale(0.06));
+        }
+    }
+
     /** Little flames licking around a VR hand while its grip is held (shows "fire is ready"). */
     public static void palm(ClientLevel level, Vec3 handPos) {
         RandomSource r = level.getRandom();
@@ -124,6 +171,20 @@ public final class FireFx {
                 for (int i = 0; i < 6; i++) add(level, ParticleTypes.LAVA, at, Vec3.ZERO);
             }
             case NOVA -> nova(at);
+            case LIGHTNING_IMPACT -> {
+                add(level, ParticleTypes.EXPLOSION, at, Vec3.ZERO);
+                for (int i = 0; i < 30; i++) add(level, ParticleTypes.ELECTRIC_SPARK, at, randomUnit(r).scale(0.3 + r.nextDouble() * 0.4));
+                for (int i = 0; i < 8; i++) add(level, ParticleTypes.END_ROD, at, randomUnit(r).scale(0.15));
+                for (int i = 0; i < 6; i++) add(level, ParticleTypes.LARGE_SMOKE, at.add(spread(r, 0.3)), new Vec3(0, 0.05, 0));
+            }
+            case LIGHTNING_FIZZLE -> {
+                for (int i = 0; i < 12; i++) add(level, ParticleTypes.ELECTRIC_SPARK, at.add(spread(r, 0.25)), spread(r, 0.08));
+                for (int i = 0; i < 4; i++) add(level, ParticleTypes.SMOKE, at, new Vec3(0, 0.04, 0));
+            }
+            case LIGHTNING_OVERLOAD -> {
+                for (int i = 0; i < 50; i++) add(level, ParticleTypes.ELECTRIC_SPARK, at.add(spread(r, 0.6)), randomUnit(r).scale(0.25));
+                for (int i = 0; i < 10; i++) add(level, ParticleTypes.LARGE_SMOKE, at.add(spread(r, 0.4)), new Vec3(0, 0.06, 0));
+            }
             default -> { }              // other elements' effects
         }
     }

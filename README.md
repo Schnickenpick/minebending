@@ -10,9 +10,10 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 | Vivecraft | 26.2-1.3.15 |
 | Java | 25 |
 
-## How to bend (v0.5: earth, fire, air, water)
+## How to bend (v0.6: earth, fire + lightning, air, water)
 
-Pick your element: `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
+When you first join a world, a screen asks you to pick an element (reopen it any time with **K**). Or use
+`/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
 `/bending choose earth <players>`). All four elements have moves.
 
 ### Earth
@@ -47,6 +48,24 @@ Each hand can hold its own block. Controllers vibrate on lift, throw and impact.
 Fire burns and knocks back mobs and players but **never sets blocks on fire** (no burned-down houses). Underwater it
 just hisses into steam. All effects are particles generated on each player's own PC; turn *Particles* down in video
 settings if VR frame rate suffers.
+
+#### Lightning (firebenders, the hard move)
+
+No unlocking, just skill: lightning is a precise sequence, like in the show.
+
+1. **Gather**: hold both grips with your hands together in front of your stomach, then move them apart in slow,
+   flowing circles. Sparks crackle around your hands and an arc jumps between them. Moving jerkily or stopping breaks
+   the flow (harmless fizzle).
+2. **Charged**: after about 1.5 s of clean circling (each hand at least one full circle) the crackle peaks and bright
+   sparks spit off your hands. In a **thunderstorm** it charges twice as fast: you draw on the storm.
+3. **Pull back** your shooting hand beside your head; keep the other hand forward as the guide.
+4. **Strike**: jab the shooting hand forward fast, like poking the air. The bolt follows your fingers (40 blocks),
+   hits hard, jumps to up to 3 nearby creatures and spreads through water.
+
+Hold a full charge for more than 3 s, or fumble the pull-back/strike, and it **overloads**: the lightning goes
+through *you*. Striking while standing in water shocks you too. 5 s cooldown after a strike.
+
+Keyboard: hold **B** and swirl the mouse in circles to charge, then aim and let go (within 3 s).
 
 ### Air
 

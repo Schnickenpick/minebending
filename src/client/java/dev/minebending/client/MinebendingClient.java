@@ -23,6 +23,7 @@ public class MinebendingClient implements ClientModInitializer {
         // fire blast core: a full-bright, oversized fire charge sprite (the flame trail comes from particles)
         EntityRendererRegistry.register(ModEntities.FIREBALL, ctx -> new ThrownItemRenderer<>(ctx, 1.6f, true));
         EntityRendererRegistry.register(ModEntities.WATER_ORB, WaterOrbRenderer::new);
+        EntityRendererRegistry.register(ModEntities.LIGHTNING_ARC, dev.minebending.client.render.LightningArcRenderer::new);
         ClientPlayNetworking.registerGlobalReceiver(FxPayload.TYPE, (payload, context) -> {
             FireFx.play(payload);      // each element's FX class ignores the kinds that aren't its own
             AirFx.play(payload);

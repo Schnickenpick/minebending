@@ -46,8 +46,18 @@ public final class FireBending {
     public static final int NOVA_COOLDOWN = 60;
     private static final float NOVA_DAMAGE = 10.0f;
 
+    public static final int LIGHTNING_CHARGE = 30;      // ticks of gathering (half in a thunderstorm)
+    public static final int LIGHTNING_COOLDOWN = 100;
+    public static final double LIGHTNING_RANGE = 40;
+    public static final float LIGHTNING_DAMAGE = 16f;
+    public static final int LIGHTNING_CHAINS = 3;
+    public static final double CHAIN_RANGE = 5, WATER_RANGE = 7;
+    private static final int LIGHTNING_SLACK = 4;          // network latency tolerance on the charge time
+    private static final int LIGHTNING_MAX_HOLD = 110;     // after the charge: pull back + strike windows + slack
+    private static final float OVERLOAD_DAMAGE = 5f;
+
     /** Synced state bits (see {@link BendingAttachments#FIRE_STATE}): what other clients should draw. */
-    public static final byte FLAME_MAIN = 1, FLAME_OFF = 2, JETS = 4;
+    public static final byte FLAME_MAIN = 1, FLAME_OFF = 2, JETS = 4, LIGHTNING = 8;
 
     private static final double MAX_ORIGIN_OFFSET = 3.0;
 
@@ -58,6 +68,7 @@ public final class FireBending {
         boolean jets;
         int fuel = JET_FUEL;
         int flameTicks;
+        long lightningSince = -1;      // game time the charge started, -1 = not charging
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
@@ -171,6 +182,187 @@ public final class FireBending {
         return true;
     }
 
+    // -------------------------------------------------------------------------------------------- LIGHTNING
+    /** Ticks of gathering needed right now: a thunderstorm halves it (you draw on the storm). */
+    public static int lightningChargeTicks(net.minecraft.world.level.Level level) {
+        return level.isThundering() ? LIGHTNING_CHARGE / 2 : LIGHTNING_CHARGE;
+    }
+
+    /** The bender starts gathering energy. Stops flame and jets: lightning needs full focus. */
+    public static boolean lightningCharge(ServerPlayer player) {
+        if (!canBend(player)) return false;
+        ServerLevel level = player.level();
+        if (drowned(player, player.getEyePosition())) return false;
+        if (!Cooldowns.ready(player.getUUID(), "fire_lightning", level.getGameTime())) return false;
+        State s = state(player);
+        s.flameHand = null;
+        s.jets = false;
+        s.lightningSince = level.getGameTime();
+        sync(player, s);
+        return true;
+    }
+
+    /** Charge dropped. Before it was complete: harmless fizzle. After: overload, the bender gets shocked. */
+    public static boolean lightningCancel(ServerPlayer player) {
+        State s = STATES.get(player.getUUID());
+        if (s == null || s.lightningSince < 0) return false;
+        long held = player.level().getGameTime() - s.lightningSince;
+        s.lightningSince = -1;
+        sync(player, s);
+        if (held >= lightningChargeTicks(player.level())) overload(player);
+        else fizzleLightning(player);
+        return true;
+    }
+
+    public static boolean lightningStrike(ServerPlayer player, InteractionHand hand, Vec3 origin, Vec3 direction) {
+        State s = STATES.get(player.getUUID());
+        if (s == null || s.lightningSince < 0 || !canBend(player)) return false;
+        if (!isFinite(origin) || !isFinite(direction) || direction.lengthSqr() < 1e-6) return false;
+        ServerLevel level = player.level();
+        long held = level.getGameTime() - s.lightningSince;
+        s.lightningSince = -1;
+        sync(player, s);
+        if (held < lightningChargeTicks(level) - LIGHTNING_SLACK) {     // not actually charged (or a cheat)
+            fizzleLightning(player);
+            return false;
+        }
+        if (origin.distanceTo(player.getEyePosition()) > MAX_ORIGIN_OFFSET) origin = player.getEyePosition();
+        Vec3 dir = direction.normalize();
+        Cooldowns.tryUse(player.getUUID(), "fire_lightning", level.getGameTime(), LIGHTNING_COOLDOWN);
+
+        // the bolt: first entity along the ray, else the block it hits, else full range
+        Vec3 start = origin.add(dir.scale(0.3));
+        Vec3 end = start.add(dir.scale(LIGHTNING_RANGE));
+        net.minecraft.world.phys.BlockHitResult block = level.clip(new net.minecraft.world.level.ClipContext(start, end,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        if (block.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) end = block.getLocation();
+        LivingEntity target = null;
+        double best = Double.MAX_VALUE;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(start, end).inflate(1.0),
+                e -> e != player && e.isAlive() && !e.isSpectator())) {
+            var hit = e.getBoundingBox().inflate(0.4).clip(start, end);
+            if (hit.isPresent() && hit.get().distanceToSqr(start) < best) {
+                best = hit.get().distanceToSqr(start);
+                target = e;
+            }
+        }
+        java.util.Set<LivingEntity> struck = new java.util.HashSet<>();
+        if (target != null) end = target.position().add(0, target.getBbHeight() / 2, 0);
+        level.addFreshEntity(LightningArcEntity.create(level, start, end, 1.0f));
+        level.playSound(null, end.x, end.y, end.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 1.5f, 1.2f);
+        level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.PLAYERS, 1.0f, 1.8f);
+        FxPayload.send(level, FxPayload.Kind.LIGHTNING_IMPACT, end, dir);
+        ServerVr.haptic(player, hand, 0.5f);
+
+        if (target != null) {
+            shock(level, target, LIGHTNING_DAMAGE, dir, player, struck);
+            // arcs jump on to nearby creatures, weaker each time
+            LivingEntity from = target;
+            float damage = LIGHTNING_DAMAGE;
+            for (int i = 0; i < LIGHTNING_CHAINS; i++) {
+                damage *= 0.6f;
+                LivingEntity next = nearest(level, from, CHAIN_RANGE, player, struck);
+                if (next == null) break;
+                Vec3 a = from.position().add(0, from.getBbHeight() / 2, 0), b = next.position().add(0, next.getBbHeight() / 2, 0);
+                level.addFreshEntity(LightningArcEntity.create(level, a, b, 0.6f));
+                shock(level, next, damage, b.subtract(a).normalize(), player, struck);
+                from = next;
+            }
+        }
+        // water conducts: everything in the water near the impact gets shocked
+        if (inWater(level, end)) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, new AABB(end, end).inflate(WATER_RANGE),
+                    e -> e.isAlive() && !e.isSpectator() && !struck.contains(e) && inWater(level, e.position()))) {
+                if (e == player) continue;
+                level.addFreshEntity(LightningArcEntity.create(level, end, e.position().add(0, e.getBbHeight() / 2, 0), 0.4f));
+                shock(level, e, LIGHTNING_DAMAGE * 0.5f, Vec3.ZERO, player, struck);
+            }
+        }
+        // striking while standing in water: it comes right back at you
+        if (inWater(level, player.position())) {
+            level.addFreshEntity(LightningArcEntity.create(level, origin, player.position(), 0.5f));
+            player.hurtServer(level, level.damageSources().lightningBolt(), OVERLOAD_DAMAGE);
+        }
+        return true;
+    }
+
+    private static void shock(ServerLevel level, LivingEntity e, float damage, Vec3 push, Player owner, java.util.Set<LivingEntity> struck) {
+        struck.add(e);
+        e.invulnerableTime = 0;                                         // chains and splash shouldn't be eaten by i-frames
+        if (e.hurtServer(level, level.damageSources().playerAttack(owner), damage)) {
+            e.igniteForSeconds(3);
+            if (push.lengthSqr() > 0) {
+                e.push(push.x * 0.5, 0.25, push.z * 0.5);
+                e.hurtMarked = true;
+            }
+        }
+    }
+
+    private static @Nullable LivingEntity nearest(ServerLevel level, LivingEntity from, double range, Player owner, java.util.Set<LivingEntity> struck) {
+        LivingEntity best = null;
+        double bestDist = range * range;
+        for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, from.getBoundingBox().inflate(range),
+                e -> e != owner && e.isAlive() && !e.isSpectator() && !struck.contains(e))) {
+            double d = e.distanceToSqr(from);
+            if (d < bestDist) {
+                bestDist = d;
+                best = e;
+            }
+        }
+        return best;
+    }
+
+    private static boolean inWater(ServerLevel level, Vec3 at) {
+        BlockPos pos = BlockPos.containing(at);
+        return level.getFluidState(pos).is(FluidTags.WATER) || level.getFluidState(pos.below()).is(FluidTags.WATER)
+                && level.getBlockState(pos).isAir();
+    }
+
+    private static void fizzleLightning(ServerPlayer player) {
+        ServerLevel level = player.level();
+        Vec3 at = player.getEyePosition().add(player.getLookAngle().scale(0.5)).add(0, -0.4, 0);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.4f, 1.8f);
+        FxPayload.send(level, FxPayload.Kind.LIGHTNING_FIZZLE, at, Vec3.ZERO);
+    }
+
+    /** The charge got away from the bender: it discharges through them. */
+    private static void overload(ServerPlayer player) {
+        ServerLevel level = player.level();
+        Vec3 at = player.position().add(0, 1.0, 0);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 1.0f, 1.6f);
+        level.addFreshEntity(LightningArcEntity.create(level, at.add(0, 1.2, 0), player.position(), 0.5f));
+        FxPayload.send(level, FxPayload.Kind.LIGHTNING_OVERLOAD, at, Vec3.ZERO);
+        player.hurtServer(level, level.damageSources().lightningBolt(), OVERLOAD_DAMAGE);
+        ServerVr.haptic(player, InteractionHand.MAIN_HAND, 0.6f);
+        ServerVr.haptic(player, InteractionHand.OFF_HAND, 0.6f);
+        Cooldowns.tryUse(player.getUUID(), "fire_lightning", level.getGameTime(), LIGHTNING_COOLDOWN / 2);
+    }
+
+    private static void tickLightning(ServerPlayer player, State s) {
+        if (s.lightningSince < 0) return;
+        ServerLevel level = player.level();
+        long held = level.getGameTime() - s.lightningSince;
+        if (underwater(player)) {
+            lightningCancel(player);
+            return;
+        }
+        if (held > lightningChargeTicks(level) + LIGHTNING_MAX_HOLD) {     // client never struck: it gets away
+            lightningCancel(player);
+            return;
+        }
+        if (held % 8 == 0) {
+            Vec3 at = player.getEyePosition();
+            float pitch = held >= lightningChargeTicks(level) ? 1.9f : 1.2f + 0.7f * held / lightningChargeTicks(level);
+            level.playSound(null, at.x, at.y, at.z, SoundEvents.CAMPFIRE_CRACKLE, SoundSource.PLAYERS, 1.2f, pitch);
+        }
+    }
+
+    /** For tests. */
+    public static boolean lightningCharging(Player player) {
+        State s = STATES.get(player.getUUID());
+        return s != null && s.lightningSince >= 0;
+    }
+
     // ------------------------------------------------------------------------------------------------- tick
     public static void tick(MinecraftServer server) {
         Iterator<Map.Entry<UUID, State>> it = STATES.entrySet().iterator();
@@ -183,15 +375,17 @@ public final class FireBending {
                 continue;
             }
             if (!canBend(player)) {
-                if (s.flameHand != null || s.jets) {
+                if (s.flameHand != null || s.jets || s.lightningSince >= 0) {
                     s.flameHand = null;
                     s.jets = false;
+                    s.lightningSince = -1;
                     sync(player, s);
                 }
                 continue;
             }
             tickFlame(player, s);
             tickJets(player, s);
+            tickLightning(player, s);
         }
     }
 
@@ -264,6 +458,7 @@ public final class FireBending {
         if (s.flameHand == InteractionHand.MAIN_HAND) flags |= FLAME_MAIN;
         if (s.flameHand == InteractionHand.OFF_HAND) flags |= FLAME_OFF;
         if (s.jets) flags |= JETS;
+        if (s.lightningSince >= 0) flags |= LIGHTNING;
         if (flags == 0) player.removeAttached(BendingAttachments.FIRE_STATE);
         else player.setAttached(BendingAttachments.FIRE_STATE, flags);
     }

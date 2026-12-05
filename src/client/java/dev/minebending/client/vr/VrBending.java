@@ -8,6 +8,7 @@ import dev.minebending.client.fx.FireFx;
 import dev.minebending.client.fx.WaterFx;
 import dev.minebending.gesture.AirGestureRecognizer;
 import dev.minebending.gesture.FireGestureRecognizer;
+import dev.minebending.gesture.LightningGestureRecognizer;
 import dev.minebending.gesture.GestureEvent;
 import dev.minebending.gesture.GestureRecognizer;
 import dev.minebending.gesture.Vec;
@@ -37,6 +38,7 @@ public final class VrBending {
     private static final Map<InteractionHand, Boolean> GRIP = new EnumMap<>(InteractionHand.class);
     private static final GestureRecognizer RECOGNIZER = new GestureRecognizer();
     private static final FireGestureRecognizer FIRE = new FireGestureRecognizer();
+    private static final LightningGestureRecognizer LIGHTNING = new LightningGestureRecognizer();
     private static final AirGestureRecognizer AIR = new AirGestureRecognizer();
     private static final WaterGestureRecognizer WATER = new WaterGestureRecognizer();
 
@@ -136,6 +138,7 @@ public final class VrBending {
     // ------------------------------------------------------------------------------------------------ fire
     private static void tickFire(Minecraft mc, VRClientAPI api, VRPose room, VRPose world) {
         Vec head = toVec(room.getHead().getPos());
+        if (tickLightning(mc, api, room, world, head)) return;     // channelling lightning: no other fire moves
         FireGestureRecognizer.Sample main = fireSample(room, InteractionHand.MAIN_HAND, head);
         FireGestureRecognizer.Sample off = fireSample(room, InteractionHand.OFF_HAND, head);
         for (FireGestureRecognizer.Event e : FIRE.tick(main, off)) {
@@ -167,12 +170,64 @@ public final class VrBending {
         }
     }
 
+    /** Lightning goes first. Returns true while a lightning sequence is in progress. */
+    private static boolean tickLightning(Minecraft mc, VRClientAPI api, VRPose room, VRPose world, Vec head) {
+        int charge = dev.minebending.fire.FireBending.lightningChargeTicks(mc.level);
+        LIGHTNING.settings().chargeTicks = charge;
+        LIGHTNING.settings().minTurn = charge < dev.minebending.fire.FireBending.LIGHTNING_CHARGE ? Math.PI : 2 * Math.PI;
+        VRBodyPartData rm = room.getHand(InteractionHand.MAIN_HAND), ro = room.getHand(InteractionHand.OFF_HAND);
+        LightningGestureRecognizer.Sample sample = new LightningGestureRecognizer.Sample(
+                GRIP.getOrDefault(InteractionHand.MAIN_HAND, false), toVec(rm.getPos()), toVec(rm.getDir()),
+                GRIP.getOrDefault(InteractionHand.OFF_HAND, false), toVec(ro.getPos()), toVec(ro.getDir()),
+                head, toVec(room.getHead().getDir()));
+        for (LightningGestureRecognizer.Event e : LIGHTNING.tick(sample)) {
+            InteractionHand hand = e.hand() == LightningGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            VRBodyPartData h = world.getHand(hand);
+            switch (e.type()) {
+                case GATHER_START -> {
+                    stopFireMoves();
+                    ClientBending.send(Action.LIGHTNING_CHARGE, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                    bothHaptic(api, 0.05f);
+                }
+                case CHARGED -> bothHaptic(api, 0.2f);
+                case COCKED -> api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.1f);
+                case STRIKE -> {
+                    ClientBending.send(Action.LIGHTNING_STRIKE, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.4f);
+                    FIRE.reset();
+                }
+                case FIZZLE, OVERLOAD -> {
+                    ClientBending.send(Action.LIGHTNING_CANCEL, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                    if (e.type() == LightningGestureRecognizer.Type.OVERLOAD) bothHaptic(api, 0.5f);
+                    FIRE.reset();
+                }
+            }
+        }
+        return LIGHTNING.stage() != LightningGestureRecognizer.Stage.IDLE;
+    }
+
+    private static void bothHaptic(VRClientAPI api, float seconds) {
+        api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.MAIN_HAND), seconds);
+        api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), seconds);
+    }
+
+    /** End flame/jets (lightning needs both hands). */
+    private static void stopFireMoves() {
+        for (FireGestureRecognizer.Event e : FIRE.reset()) {
+            Action a = e.type() == FireGestureRecognizer.Type.JETS_STOP ? Action.JETS_STOP : Action.FLAME_STOP;
+            ClientBending.send(a, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        }
+    }
+
     private static FireGestureRecognizer.Sample fireSample(VRPose room, InteractionHand hand, Vec head) {
         VRBodyPartData r = room.getHand(hand);
         return new FireGestureRecognizer.Sample(GRIP.getOrDefault(hand, false), toVec(r.getPos()), toVec(r.getDir()), head);
     }
 
     private static void stopFire() {
+        if (!LIGHTNING.reset().isEmpty()) {
+            ClientBending.send(Action.LIGHTNING_CANCEL, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        }
         for (FireGestureRecognizer.Event e : FIRE.reset()) {
             Action a = e.type() == FireGestureRecognizer.Type.JETS_STOP ? Action.JETS_STOP : Action.FLAME_STOP;
             ClientBending.send(a, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);

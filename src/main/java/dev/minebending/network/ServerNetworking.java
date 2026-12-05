@@ -1,6 +1,7 @@
 package dev.minebending.network;
 
 import dev.minebending.air.AirBending;
+import dev.minebending.bending.BendingCommands;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.fire.FireBending;
 import dev.minebending.water.WaterBending;
@@ -14,6 +15,9 @@ public final class ServerNetworking {
     public static void init() {
         PayloadTypeRegistry.serverboundPlay().register(BendPayload.TYPE, BendPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FxPayload.TYPE, FxPayload.CODEC);
+        PayloadTypeRegistry.serverboundPlay().register(ChooseElementPayload.TYPE, ChooseElementPayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(ChooseElementPayload.TYPE,
+                (payload, context) -> BendingCommands.setElement(context.player(), payload.element()));
         // Fabric runs play payload handlers on the server thread
         ServerPlayNetworking.registerGlobalReceiver(BendPayload.TYPE, (payload, context) -> handle(context.player(), payload));
     }
@@ -31,6 +35,9 @@ public final class ServerNetworking {
             case JETS_START -> FireBending.jetsStart(player);
             case JETS_STOP -> FireBending.jetsStop(player);
             case NOVA -> FireBending.nova(player);
+            case LIGHTNING_CHARGE -> FireBending.lightningCharge(player);
+            case LIGHTNING_CANCEL -> FireBending.lightningCancel(player);
+            case LIGHTNING_STRIKE -> FireBending.lightningStrike(player, p.hand(), p.origin(), p.direction());
             case AIR_BLAST -> AirBending.blast(player, p.hand(), p.origin(), p.direction());
             case AIR_JUMP -> AirBending.jump(player, p.direction());
             case SHIELD_START -> AirBending.shieldStart(player);
