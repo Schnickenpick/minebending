@@ -44,3 +44,6 @@ tools/preview_*.png
 dist/
 
 run-test.log
+
+# Claude Code local state (agent worktrees, settings)
+.claude/
