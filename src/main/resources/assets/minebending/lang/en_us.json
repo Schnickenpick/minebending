@@ -3,7 +3,7 @@
   "entity.minebending.fireball": "Fire Blast",
   "entity.minebending.water_orb": "Water Orb",
   "key.category.minebending.bending": "Minebending",
-  "key.minebending.move_5": "Special (Fire: lightning - hold, swirl the mouse, release to strike)",
+  "key.minebending.move_5": "Special (Fire: lightning - hold, swirl the mouse, release to strike; sneak + hold: redirect lightning)",
   "entity.minebending.lightning_arc": "Lightning",
   "key.minebending.choose_element": "Choose element",
   "key.minebending.move_1": "Move 1 (Earth: lift / throw, Fire: blast, Air: blast, Water: draw / throw)",

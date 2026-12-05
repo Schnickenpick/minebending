@@ -41,6 +41,7 @@ public final class VrBending {
     private static final LightningGestureRecognizer LIGHTNING = new LightningGestureRecognizer();
     private static final AirGestureRecognizer AIR = new AirGestureRecognizer();
     private static final WaterGestureRecognizer WATER = new WaterGestureRecognizer();
+    private static final dev.minebending.gesture.RedirectStanceRecognizer REDIRECT = new dev.minebending.gesture.RedirectStanceRecognizer();
 
     private VrBending() {}
 
@@ -48,6 +49,7 @@ public final class VrBending {
         GRIP.put(InteractionHand.MAIN_HAND, false);
         GRIP.put(InteractionHand.OFF_HAND, false);
         VRClientAPI.instance().addClientRegistrationHandler(event -> event.registerInteractModules(new GripModule()));
+        dev.minebending.client.render.LightningChargeRenderer.localFingertip = VrBending::renderFingertip;
         Minebending.LOGGER.info("Minebending: Vivecraft found, VR gestures enabled");
     }
 
@@ -138,7 +140,11 @@ public final class VrBending {
     // ------------------------------------------------------------------------------------------------ fire
     private static void tickFire(Minecraft mc, VRClientAPI api, VRPose room, VRPose world) {
         Vec head = toVec(room.getHead().getPos());
-        if (tickLightning(mc, api, room, world, head)) return;     // channelling lightning: no other fire moves
+        if (tickLightning(mc, api, room, world, head)) {           // channelling lightning: no other fire moves
+            stopRedirect();
+            return;
+        }
+        if (tickRedirect(api, room, head)) return;                 // standing ready to catch lightning
         FireGestureRecognizer.Sample main = fireSample(room, InteractionHand.MAIN_HAND, head);
         FireGestureRecognizer.Sample off = fireSample(room, InteractionHand.OFF_HAND, head);
         for (FireGestureRecognizer.Event e : FIRE.tick(main, off)) {
@@ -175,11 +181,8 @@ public final class VrBending {
         int charge = dev.minebending.fire.FireBending.lightningChargeTicks(mc.level);
         LIGHTNING.settings().chargeTicks = charge;
         LIGHTNING.settings().minTurn = charge < dev.minebending.fire.FireBending.LIGHTNING_CHARGE ? Math.PI : 2 * Math.PI;
-        VRBodyPartData rm = room.getHand(InteractionHand.MAIN_HAND), ro = room.getHand(InteractionHand.OFF_HAND);
-        LightningGestureRecognizer.Sample sample = new LightningGestureRecognizer.Sample(
-                GRIP.getOrDefault(InteractionHand.MAIN_HAND, false), toVec(rm.getPos()), toVec(rm.getDir()),
-                GRIP.getOrDefault(InteractionHand.OFF_HAND, false), toVec(ro.getPos()), toVec(ro.getDir()),
-                head, toVec(room.getHead().getDir()));
+        LIGHTNING.settings().storm = mc.level.isThundering();
+        LightningGestureRecognizer.Sample sample = lightningSample(room, head);
         for (LightningGestureRecognizer.Event e : LIGHTNING.tick(sample)) {
             InteractionHand hand = e.hand() == LightningGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             VRBodyPartData h = world.getHand(hand);
@@ -201,9 +204,66 @@ public final class VrBending {
                     if (e.type() == LightningGestureRecognizer.Type.OVERLOAD) bothHaptic(api, 0.5f);
                     FIRE.reset();
                 }
+                case RAISED -> api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.15f);
+                case CALL_DOWN -> {
+                    ClientBending.send(Action.LIGHTNING_CALL_DOWN, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.5f);
+                    FIRE.reset();
+                }
+                case BURST -> {
+                    ClientBending.send(Action.LIGHTNING_BURST, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                    bothHaptic(api, 0.35f);
+                    FIRE.reset();
+                }
             }
         }
         return LIGHTNING.stage() != LightningGestureRecognizer.Stage.IDLE;
+    }
+
+    private static LightningGestureRecognizer.Sample lightningSample(VRPose room, Vec head) {
+        VRBodyPartData rm = room.getHand(InteractionHand.MAIN_HAND), ro = room.getHand(InteractionHand.OFF_HAND);
+        return new LightningGestureRecognizer.Sample(
+                GRIP.getOrDefault(InteractionHand.MAIN_HAND, false), toVec(rm.getPos()), toVec(rm.getDir()),
+                GRIP.getOrDefault(InteractionHand.OFF_HAND, false), toVec(ro.getPos()), toVec(ro.getDir()),
+                head, toVec(room.getHead().getDir()));
+    }
+
+    /**
+     * Redirection stance (only while no flame/jets run, so holding the other grip during a flamethrower never turns
+     * into it). Returns true while the stance holds: no other fire moves meanwhile.
+     */
+    private static boolean tickRedirect(VRClientAPI api, VRPose room, Vec head) {
+        if (REDIRECT.active() == null && (FIRE.flameHand() != null || FIRE.jetsActive())) {
+            REDIRECT.reset();
+            return false;
+        }
+        for (dev.minebending.gesture.RedirectStanceRecognizer.Event e : REDIRECT.tick(lightningSample(room, head))) {
+            InteractionHand hand = e.hand() == LightningGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            if (e.type() == dev.minebending.gesture.RedirectStanceRecognizer.Type.STANCE_START) {
+                FIRE.reset();                       // forget half-done punches
+                ClientBending.send(Action.REDIRECT_START, hand, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+                api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.08f);
+            } else {
+                ClientBending.send(Action.REDIRECT_STOP, hand, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+            }
+        }
+        return REDIRECT.active() != null;
+    }
+
+    private static void stopRedirect() {
+        if (!REDIRECT.reset().isEmpty()) {
+            ClientBending.send(Action.REDIRECT_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        }
+    }
+
+    /** The local player's fingertip in the world right now (render pose: smooth, no tick lag), or null if VR is off. */
+    private static @org.jspecify.annotations.Nullable Vec3 renderFingertip(net.minecraft.world.entity.player.Player player, InteractionHand hand) {
+        VRClientAPI api = VRClientAPI.instance();
+        if (!api.isVRActive()) return null;
+        VRPose pose = api.getWorldRenderPose();
+        if (pose == null) return null;
+        VRBodyPartData h = pose.getHand(hand);
+        return h == null ? null : h.getPos().add(h.getDir().scale(0.09));
     }
 
     private static void bothHaptic(VRClientAPI api, float seconds) {
@@ -225,6 +285,7 @@ public final class VrBending {
     }
 
     private static void stopFire() {
+        stopRedirect();
         if (!LIGHTNING.reset().isEmpty()) {
             ClientBending.send(Action.LIGHTNING_CANCEL, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
         }

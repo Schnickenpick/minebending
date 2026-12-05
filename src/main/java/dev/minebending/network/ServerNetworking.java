@@ -4,6 +4,7 @@ import dev.minebending.air.AirBending;
 import dev.minebending.bending.BendingCommands;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.fire.FireBending;
+import dev.minebending.fire.LightningAbilities;
 import dev.minebending.water.WaterBending;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -38,6 +39,10 @@ public final class ServerNetworking {
             case LIGHTNING_CHARGE -> FireBending.lightningCharge(player);
             case LIGHTNING_CANCEL -> FireBending.lightningCancel(player);
             case LIGHTNING_STRIKE -> FireBending.lightningStrike(player, p.hand(), p.origin(), p.direction());
+            case LIGHTNING_CALL_DOWN -> LightningAbilities.callDown(player, p.hand(), p.origin(), p.direction());
+            case LIGHTNING_BURST -> LightningAbilities.burst(player);
+            case REDIRECT_START -> LightningAbilities.redirectStart(player, p.hand());
+            case REDIRECT_STOP -> LightningAbilities.redirectStop(player);
             case AIR_BLAST -> AirBending.blast(player, p.hand(), p.origin(), p.direction());
             case AIR_JUMP -> AirBending.jump(player, p.direction());
             case SHIELD_START -> AirBending.shieldStart(player);

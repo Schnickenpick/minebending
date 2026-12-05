@@ -22,6 +22,8 @@ import org.lwjgl.glfw.GLFW;
  *   V    pillar          fire jets (hold, mouse steer) air jump           freeze
  *   G    wall            fire nova                     tornado            wave
  * </pre>
+ * Fire lightning on B: hold and swirl the mouse to charge, release to strike. While charged: G = burst, sneak while
+ * releasing B in a thunderstorm = call down. Sneak + hold B (without charging) = redirection stance.
  */
 public final class DesktopControls {
     private static final KeyMapping.Category CATEGORY = KeyMapping.Category.register(Minebending.id("bending"));
@@ -36,6 +38,7 @@ public final class DesktopControls {
     // lightning (fire, key B): hold and swirl the mouse to charge, aim, release to strike
     private static final dev.minebending.gesture.SwirlTracker SWIRL = new dev.minebending.gesture.SwirlTracker();
     private static boolean lightningHeld, lightningDone;
+    private static boolean redirectHeld;           // sneak + hold B: redirection stance
     private static int lightningTicks, chargedAt = -1;
     private static float prevYaw, prevPitch;
 
@@ -111,18 +114,28 @@ public final class DesktopControls {
             Vec3 target = eye.add(look.scale(30));
             ClientBending.send(Action.FIRE_BLAST, InteractionHand.MAIN_HAND, from, target.subtract(from).normalize(), Vec3.ZERO);
         }
-        while (MOVE_4.consumeClick()) ClientBending.send(Action.NOVA, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        tickRedirect(p, eye, look);
+        tickLightning(p, eye, look);
+        boolean busy = lightningHeld || redirectHeld;   // lightning takes both hands: no other fire moves meanwhile
+        while (MOVE_4.consumeClick()) {
+            if (lightningHeld && !lightningDone && chargedAt >= 0) {
+                // G while holding a full charge: discharge it all around you (burst)
+                ClientBending.send(Action.LIGHTNING_BURST, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+                lightningDone = true;
+            } else if (!busy) {
+                ClientBending.send(Action.NOVA, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+            }
+        }
         while (MOVE_2.consumeClick()) { }
         while (MOVE_3.consumeClick()) { }
 
         // hold-to-channel moves
-        boolean flame = MOVE_2.isDown();
+        boolean flame = MOVE_2.isDown() && !busy;
         if (flame != flameSent) {
             ClientBending.send(flame ? Action.FLAME_START : Action.FLAME_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
             flameSent = flame;
         }
-        tickLightning(p, eye, look);
-        if (lightningHeld) return;          // lightning takes both hands: no other fire moves meanwhile
+        if (busy) return;
 
         boolean jets = MOVE_3.isDown();
         if (jets != jetsSent) {
@@ -191,7 +204,7 @@ public final class DesktopControls {
     private static void tickLightning(LocalPlayer p, Vec3 eye, Vec3 look) {
         while (MOVE_5.consumeClick()) { }
         boolean down = MOVE_5.isDown();
-        if (down && !lightningHeld) {
+        if (down && !lightningHeld && !redirectHeld) {
             lightningHeld = true;
             lightningDone = false;
             lightningTicks = 0;
@@ -218,7 +231,10 @@ public final class DesktopControls {
         }
         if (!down) {
             if (!lightningDone) {
-                if (chargedAt >= 0) {
+                if (chargedAt >= 0 && Minecraft.getInstance().options.keyShift.isDown() && p.level().isThundering()) {
+                    // sneak while letting go in a thunderstorm: call the bolt down from the sky onto the crosshair spot
+                    ClientBending.send(Action.LIGHTNING_CALL_DOWN, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+                } else if (chargedAt >= 0) {
                     Vec3 side = new Vec3(-look.z, 0, look.x).normalize().scale(0.3);
                     Vec3 from = eye.add(side).add(0, -0.2, 0);
                     Vec3 dir = eye.add(look.scale(40)).subtract(from).normalize();
@@ -231,10 +247,31 @@ public final class DesktopControls {
         }
     }
 
+    /**
+     * Redirection stance: sneak and hold B (instead of charging). Stand facing the bender who's about to strike; their
+     * bolt goes back out where you look. Let go of B to leave the stance.
+     */
+    private static void tickRedirect(LocalPlayer p, Vec3 eye, Vec3 look) {
+        boolean down = MOVE_5.isDown();
+        if (down && !redirectHeld && !lightningHeld && Minecraft.getInstance().options.keyShift.isDown()) {
+            redirectHeld = true;
+            stopChannels();
+            ClientBending.send(Action.REDIRECT_START, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        } else if (redirectHeld && !down) {
+            stopRedirect();
+        }
+    }
+
+    private static void stopRedirect() {
+        if (redirectHeld) ClientBending.send(Action.REDIRECT_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        redirectHeld = false;
+    }
+
     /** Abort a lightning charge (menu opened, element changed). */
     private static void stopLightning() {
         if (lightningHeld && !lightningDone) cancelLightning();
         lightningHeld = false;
+        stopRedirect();
     }
 
     private static void cancelLightning() {

@@ -54,10 +54,11 @@ settings if VR frame rate suffers.
 No unlocking, just skill: lightning is a precise sequence, like in the show.
 
 1. **Gather**: hold both grips with your hands together in front of your stomach, then move them apart in slow,
-   flowing circles. Sparks crackle around your hands and an arc jumps between them. Moving jerkily or stopping breaks
-   the flow (harmless fizzle).
-2. **Charged**: after about 1.5 s of clean circling (each hand at least one full circle) the crackle peaks and bright
-   sparks spit off your hands. In a **thunderstorm** it charges twice as fast: you draw on the storm.
+   flowing circles. Real little lightning arcs crackle at your fingertips and jump between your hands, more and longer
+   the further the charge gets (everyone around you sees them too). Moving jerkily or stopping breaks the flow
+   (harmless fizzle).
+2. **Charged**: after about 1.5 s of clean circling (each hand at least one full circle) fierce arcs wrap your
+   striking hand. In a **thunderstorm** it charges twice as fast: you draw on the storm.
 3. **Pull back** your shooting hand beside your head; keep the other hand forward as the guide.
 4. **Strike**: jab the shooting hand forward fast, like poking the air. The bolt follows your fingers (40 blocks),
    hits hard, jumps to up to 3 nearby creatures and spreads through water.
@@ -66,6 +67,17 @@ Hold a full charge for more than 3 s, or fumble the pull-back/strike, and it **o
 through *you*. Striking while standing in water shocks you too. 5 s cooldown after a strike.
 
 Keyboard: hold **B** and swirl the mouse in circles to charge, then aim and let go (within 3 s).
+
+**Masters' moves.** Still no unlocking, just more skill. A full charge can be spent in other ways than the strike:
+
+| Move | VR | Keyboard |
+|---|---|---|
+| Call down lightning | **Thunderstorm only.** With a full charge (before or after pulling back), raise one hand straight up above your head and hold it there a moment (you feel a buzz), then slam it down fast, pointing at the spot. A huge bolt comes out of the sky there: heavy damage within 3.5 blocks, spreads through water. Not in a storm, or bringing the hand down slowly: the charge fizzles or overloads. 8 s cooldown. | charge with B, then **sneak while letting go** (aims at the crosshair; outside a storm it's a normal strike) |
+| Lightning burst | With a full charge, slam **both** hands down together. A controlled discharge: arcs leap to every creature within 5 blocks that you can see (up to 10), weaker than a strike, never you. | charge with B, then press **G** while still holding B |
+| Redirect lightning | Iroh's technique, no charge needed. Hold both grips, stretch your **catching hand** out in front at chest height towards the bender about to strike, the **other hand down by your hip**, and hold still. If their bolt hits you while you hold the stance and the catching hand faces it, it flows in through that hand and out of the other one, wherever it points, and you take no damage. The stance only holds the channel open for 3 s and needs a moment before you can take it again: time it to the strike. Turned away or too late = full damage. | **sneak + hold B** (catch facing the attacker; the bolt goes back out where you look) |
+
+The redirection stance needs both grips (the flamethrower uses one) and a hand that isn't pointing at the ground
+(that's the jets), so the poses don't get mixed up; it doesn't start while a flamethrower or jets are running.
 
 ### Air
 
