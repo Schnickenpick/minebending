@@ -7,7 +7,7 @@
 #    launcher, syncs the mods there and opens the launcher -> click Play.
 # Mods come from the packwiz pack on GitHub (packwiz-installer: downloads only what changed, removes what was dropped).
 #
-# Test/override env vars: MB_MODE (curseforge|launcher), MB_CF_INSTANCE (CurseForge profile folder),
+# Test/override env vars: MB_MODE (curseforge|launcher), MB_CF_INSTANCE (CurseForge profile folder), MB_TEST_NO_LAUNCHER,
 # MB_MC_DIR (.minecraft folder), MB_GAME_DIR (launcher-mode game folder), MB_NO_LAUNCH=1 (no prompts, don't open apps)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is very slow with the progress bar on PS 5.1
@@ -38,8 +38,33 @@ function Write-Warn($msg) { Write-Host $msg -ForegroundColor Yellow }
 # Mode selection
 # =============================================================================================================
 function Get-CurseForgeInstancesDir {
-    $d = Join-Path $env:USERPROFILE "curseforge\minecraft\Instances"
-    if (Test-Path $d) { return $d } else { return $null }
+    # default location first, then the other places CurseForge (or its older Twitch/Overwolf versions) use
+    $candidates = @(
+        (Join-Path $env:USERPROFILE "curseforge\minecraft\Instances"),
+        (Join-Path $env:USERPROFILE "Documents\curseforge\minecraft\Instances"),
+        (Join-Path $env:USERPROFILE "Documents\Curse\Minecraft\Instances"),
+        (Join-Path $env:USERPROFILE "Twitch\Minecraft\Instances")
+    )
+    foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+        $candidates += (Join-Path $drive.Root "curseforge\minecraft\Instances")
+        $candidates += (Join-Path $drive.Root "CurseForge\Minecraft\Instances")
+    }
+    foreach ($d in $candidates) { if (Test-Path $d) { return $d } }
+    return $null
+}
+
+function Get-CurseForgeExe {
+    @("$env:LOCALAPPDATA\Programs\CurseForge Windows\CurseForge.exe",
+      "$env:ProgramFiles\CurseForge Windows\CurseForge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+
+function Test-CurseForgeInstalled { return [bool](Get-CurseForgeExe) -or [bool](Get-CurseForgeInstancesDir) }
+
+function Get-LauncherExe {
+    if ($env:MB_TEST_NO_LAUNCHER) { return $null }     # tests: pretend it isn't installed
+    @("C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe",
+      "${env:ProgramFiles(x86)}\Minecraft Launcher\MinecraftLauncher.exe",
+      "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 
 function Find-CurseForgeInstance {
@@ -91,17 +116,26 @@ function Request-CurseForgeInstance {
 
 $mode = $env:MB_MODE
 if (-not $mode -and (Test-Path $ModeFile)) { $mode = (Get-Content $ModeFile -Raw).Trim() }
+# A remembered launcher mode makes no sense if there is no launcher but CurseForge is installed: ask again
+if (-not $env:MB_MODE -and $mode -eq "launcher" -and -not (Get-LauncherExe) -and (Test-CurseForgeInstalled)) { $mode = $null }
 $cfInstance = $null
+$userChoseLauncher = $false
 if (-not $mode -or $mode -eq "curseforge") {
     $cfInstance = Find-CurseForgeInstance
-    if (-not $cfInstance -and ($mode -eq "curseforge" -or (Get-CurseForgeInstancesDir))) {
-        if ($Interactive) { $cfInstance = Request-CurseForgeInstance }
-        elseif ($mode -eq "curseforge") { throw "No CurseForge profile '$ProfileName' (Minecraft $McVersion, Fabric) found in %USERPROFILE%\curseforge\minecraft\Instances. Create it in CurseForge first (or set MB_CF_INSTANCE to its folder)." }
+    if (-not $cfInstance -and ($mode -eq "curseforge" -or (Test-CurseForgeInstalled))) {
+        if ($Interactive) {
+            $cfInstance = Request-CurseForgeInstance
+            $userChoseLauncher = -not $cfInstance
+        }
+        else { throw "No CurseForge profile '$ProfileName' (Minecraft $McVersion, Fabric) found. Create it in CurseForge first (or set MB_CF_INSTANCE to its folder)." }
     }
     $mode = if ($cfInstance) { "curseforge" } else { "launcher" }
 }
 if (-not $env:MB_MODE) {
-    [IO.File]::WriteAllText($ModeFile, $mode, $Utf8NoBom)
+    # only remember launcher mode when it was a real choice (typed L, or CurseForge isn't installed at all)
+    if ($mode -eq "curseforge" -or $userChoseLauncher -or -not (Test-CurseForgeInstalled)) {
+        [IO.File]::WriteAllText($ModeFile, $mode, $Utf8NoBom)
+    }
     if ($cfInstance) { [IO.File]::WriteAllText($CfFile, $cfInstance, $Utf8NoBom) }
 }
 
@@ -260,11 +294,7 @@ if (-not $Interactive) { Write-Host "MB_NO_LAUNCH set, not opening anything."; e
 
 if ($mode -eq "curseforge") {
     Write-Step "Opening CurseForge - pick '$(Split-Path $GameDir -Leaf)' and click Play"
-    $cfExes = @(
-        "$env:LOCALAPPDATA\Programs\CurseForge Windows\CurseForge.exe",
-        "$env:ProgramFiles\CurseForge Windows\CurseForge.exe"
-    )
-    $exe = $cfExes | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $exe = Get-CurseForgeExe
     if ($exe) { Start-Process $exe }
     else {
         try { Start-Process "curseforge://" }
@@ -272,12 +302,7 @@ if ($mode -eq "curseforge") {
     }
 } else {
     Write-Step "Opening the Minecraft Launcher - '$ProfileName' is selected, just click Play"
-    $exes = @(
-        "C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe",
-        "${env:ProgramFiles(x86)}\Minecraft Launcher\MinecraftLauncher.exe",
-        "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe"
-    )
-    $exe = $exes | Where-Object { Test-Path $_ } | Select-Object -First 1
+    $exe = Get-LauncherExe
     if ($exe) { Start-Process $exe }
     else {
         try { Start-Process "shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft" }
