@@ -15,12 +15,19 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 Development happens on the laptop. The gaming PC never needs Gradle, Git or Claude Code:
 
 ```
-laptop: gradlew publishPack  ->  GitHub (pack/ folder)  ->  gaming PC: Prism downloads updates on every game launch
+laptop: gradlew publishPack  ->  GitHub (pack/ folder)  ->  gaming PC: Minebending.bat syncs the mods, opens the launcher
 ```
 
 `pack/` is a [packwiz](https://packwiz.infra.link/) modpack containing Vivecraft, the performance mods and
-`mods/minebending.jar`. The Prism instance on the gaming PC runs `packwiz-installer-bootstrap.jar` as a pre-launch
-command, which syncs the instance to whatever is on GitHub (new, updated and removed mods).
+`mods/minebending.jar`. On the gaming PC, `Minebending.bat` (release `launcher`) fetches the newest
+`tools/play/minebending-play.ps1`, which adds a *Minebending VR* profile to the official Minecraft Launcher
+(Fabric 26.2, game folder `%APPDATA%\.minebending`), syncs the mods with packwiz-installer and opens the launcher.
+No Prism and no extra login needed. A Prism instance with the same auto-update (release `instance`) exists as an
+alternative.
+
+Changing the updater: edit `tools/play/minebending-play.ps1` and push; the .bat downloads the newest copy on every
+run. Only re-upload the .bat itself if it changes (`gh release upload launcher tools/play/Minebending.bat --clobber`).
+Test locally without touching the real launcher: set `MB_MC_DIR`, `MB_GAME_DIR` to temp folders and `MB_NO_LAUNCH=1`.
 
 ## Development (laptop)
 
