@@ -14,18 +14,27 @@ import java.util.List;
  * </ol>
  * Holding a full charge too long, or fumbling after it is charged, <b>overloads</b> (the server shocks the bender).
  *
+ * <p>Other ways to spend a full charge (while CHARGED or COCKED):
+ * <ul>
+ *   <li><b>Call down</b> (thunderstorm only, {@link Settings#storm}): raise one hand straight up above the head and
+ *       hold it there a moment (RAISED), then slam it down fast, pointing at the target spot (CALL_DOWN; direction =
+ *       the hand's pointing direction at the end of the slam).</li>
+ *   <li><b>Burst</b>: both grips, slam both hands down together (BURST): a controlled discharge into everything
+ *       around the bender.</li>
+ * </ul>
+ *
  * <p>Pure logic, room space in meters, 20 ticks/s, so it is unit-tested with simulated motion.
  */
 public final class LightningGestureRecognizer {
     public static final double TICK_SECONDS = 0.05;
 
-    public enum Stage { IDLE, GATHER, CHARGED, COCKED }
+    public enum Stage { IDLE, GATHER, CHARGED, COCKED, RAISED }
 
-    public enum Type { GATHER_START, CHARGED, COCKED, STRIKE, FIZZLE, OVERLOAD }
+    public enum Type { GATHER_START, CHARGED, COCKED, STRIKE, FIZZLE, OVERLOAD, RAISED, CALL_DOWN, BURST }
 
     public enum Hand { MAIN, OFF }
 
-    /** @param direction STRIKE: pointing direction of the striking hand (room space) */
+    /** @param direction STRIKE / CALL_DOWN: pointing direction of the hand (room space) */
     public record Event(Type type, Hand hand, Vec direction) {}
 
     /**
@@ -51,12 +60,26 @@ public final class LightningGestureRecognizer {
         public double cockForward = 0.05;          // hand's forward offset from the head at most this (pulled back)
         public double guideMargin = 0.10;          // the other hand must stay this much further forward
         public int chargedTimeout = 60;            // pull back within 3 s or overload
+        public double cockMaxAbove = 0.10;         // a hand higher than this above the head is raised, not pulled back
 
         public double strikeSpeed = 3.0;
         public double strikeAlignment = 0.6;       // cos between motion and head-forward
         public int strikeTicks = 2;
         public double strikeTravel = 0.25;
         public int cockedTimeout = 30;             // strike within 1.5 s or overload
+
+        public boolean storm;                      // call down only works in a thunderstorm (set by the caller)
+        public double raiseAbove = 0.20;           // hand at least this far above the head = raised to the sky
+        public double raiseMaxReach = 0.45;        // ...and roughly straight up (horizontal distance from the head)
+        public int raiseTicks = 3;
+        public int raisedTimeout = 40;             // bring it down within 2 s or overload
+        public double callSpeed = 2.5;             // downward m/s of the slam that calls the bolt
+        public int callTicks = 2;
+        public double callDrop = 0.40;             // the hand drops at least this far from its highest point
+
+        public double burstSpeed = 2.8;            // m/s down: faster than the fastest clean circling (flowMaxSpeed)
+        public double burstDrop = 0.30;            // each hand travels at least this far down at that speed
+        public int burstMaxTickGap = 4;            // both hands within this many ticks
     }
 
     private final Settings settings;
@@ -70,6 +93,11 @@ public final class LightningGestureRecognizer {
     private double cockedForward;
     private int strikeFast;
     private boolean needsRelease;                  // after a strike/fizzle/overload: let go of the grips first
+    private int ticks;
+    private Hand raiseCandidate, raisedHand;
+    private int raiseHold, callFast;
+    private double raisedPeak;
+    private final DownStroke strokeMain = new DownStroke(), strokeOff = new DownStroke();
 
     public LightningGestureRecognizer() { this(new Settings()); }
 
@@ -81,7 +109,7 @@ public final class LightningGestureRecognizer {
 
     /** 0..1 progress of the gather phase (for effects). */
     public double chargeProgress() {
-        if (stage == Stage.CHARGED || stage == Stage.COCKED) return 1;
+        if (stage == Stage.CHARGED || stage == Stage.COCKED || stage == Stage.RAISED) return 1;
         if (stage != Stage.GATHER) return 0;
         double turn = Math.min(turnMain, turnOff) / settings.minTurn;
         return Math.min(1, Math.min((double) flowTicks / settings.chargeTicks, turn));
@@ -93,12 +121,16 @@ public final class LightningGestureRecognizer {
         Vec vOff = prevOff == null ? Vec.ZERO : s.offPos().sub(prevOff).scale(1 / TICK_SECONDS);
         Vec fwd = flat(s.headForward());
         stageTicks++;
+        ticks++;
+        if (prevMain != null) strokeMain.update(s.mainGrip(), s.mainPos().y(), prevMain.y(), vMain.y(), settings.burstSpeed, ticks);
+        if (prevOff != null) strokeOff.update(s.offGrip(), s.offPos().y(), prevOff.y(), vOff.y(), settings.burstSpeed, ticks);
 
         switch (stage) {
             case IDLE -> idle(s, vMain, vOff, out);
             case GATHER -> gather(s, vMain, vOff, out);
-            case CHARGED -> charged(s, fwd, out);
+            case CHARGED -> charged(s, vMain, vOff, fwd, out);
             case COCKED -> cocked(s, vMain, vOff, fwd, out);
+            case RAISED -> raised(s, vMain, vOff, out);
         }
 
         prevMain = s.mainPos();
@@ -146,20 +178,28 @@ public final class LightningGestureRecognizer {
         }
         if (flowTicks >= settings.chargeTicks && turnMain >= settings.minTurn && turnOff >= settings.minTurn) {
             enter(Stage.CHARGED);
+            strokeMain.reset();             // circling strokes from the gather don't count as a burst slam
+            strokeOff.reset();
+            raiseHold = 0;
+            raiseCandidate = null;
             out.add(new Event(Type.CHARGED, Hand.MAIN, Vec.ZERO));
         }
     }
 
-    private void charged(Sample s, Vec fwd, List<Event> out) {
+    private void charged(Sample s, Vec vMain, Vec vOff, Vec fwd, List<Event> out) {
         if ((!s.mainGrip() && !s.offGrip()) || stageTicks > settings.chargedTimeout) {
             overload(out);
             return;
         }
+        if (burst(s, out) || raise(s, out)) return;
         double fMain = s.mainPos().sub(s.head()).dot(fwd);
         double fOff = s.offPos().sub(s.head()).dot(fwd);
         Hand cock = null;
-        if (s.mainGrip() && fMain <= settings.cockForward && fOff >= fMain + settings.guideMargin) cock = Hand.MAIN;
-        else if (s.offGrip() && fOff <= settings.cockForward && fMain >= fOff + settings.guideMargin) cock = Hand.OFF;
+        if (s.mainGrip() && fMain <= settings.cockForward && fOff >= fMain + settings.guideMargin && canCock(s, s.mainPos(), vMain)) {
+            cock = Hand.MAIN;
+        } else if (s.offGrip() && fOff <= settings.cockForward && fMain >= fOff + settings.guideMargin && canCock(s, s.offPos(), vOff)) {
+            cock = Hand.OFF;
+        }
         if (cock != null) {
             cockedHand = cock;
             cockedForward = cock == Hand.MAIN ? fMain : fOff;
@@ -176,6 +216,7 @@ public final class LightningGestureRecognizer {
             overload(out);
             return;
         }
+        if (burst(s, out) || raise(s, out)) return;
         Vec v = main ? vMain : vOff;
         Vec pos = main ? s.mainPos() : s.offPos();
         double speed = v.length();
@@ -188,6 +229,71 @@ public final class LightningGestureRecognizer {
             startHold = 0;
             needsRelease = true;
             out.add(new Event(Type.STRIKE, cockedHand, dir));
+        }
+    }
+
+    /** A pulled-back hand is beside the head: not raised over it, not in the middle of a slam. */
+    private boolean canCock(Sample s, Vec pos, Vec v) {
+        return pos.y() - s.head().y() <= settings.cockMaxAbove && -v.y() < settings.burstSpeed * 0.7;
+    }
+
+    /** Both hands just finished a fast downward stroke together: discharge. */
+    private boolean burst(Sample s, List<Event> out) {
+        if (!s.mainGrip() || !s.offGrip()) return false;
+        DownStroke a = strokeMain, b = strokeOff;
+        boolean both = Math.max(a.doneTick, b.doneTick) == ticks
+                && Math.abs(a.doneTick - b.doneTick) <= settings.burstMaxTickGap
+                && a.drop >= settings.burstDrop && b.drop >= settings.burstDrop;
+        if (!both) return false;
+        enter(Stage.IDLE);
+        startHold = 0;
+        needsRelease = true;
+        out.add(new Event(Type.BURST, Hand.MAIN, Vec.ZERO));
+        return true;
+    }
+
+    /** Thunderstorm only: one hand held straight up above the head reaches for the sky. */
+    private boolean raise(Sample s, List<Event> out) {
+        if (!settings.storm) return false;
+        Hand h = null;
+        if (s.mainGrip() && raisedPose(s, s.mainPos())) h = Hand.MAIN;
+        else if (s.offGrip() && raisedPose(s, s.offPos())) h = Hand.OFF;
+        raiseHold = h == null ? 0 : h == raiseCandidate ? raiseHold + 1 : 1;
+        raiseCandidate = h;
+        if (h == null || raiseHold < settings.raiseTicks) return false;
+        raisedHand = h;
+        raisedPeak = (h == Hand.MAIN ? s.mainPos() : s.offPos()).y();
+        callFast = 0;
+        raiseHold = 0;
+        raiseCandidate = null;
+        enter(Stage.RAISED);
+        out.add(new Event(Type.RAISED, h, Vec.ZERO));
+        return true;
+    }
+
+    private boolean raisedPose(Sample s, Vec pos) {
+        Vec d = pos.sub(s.head());
+        return d.y() >= settings.raiseAbove && Math.sqrt(d.x() * d.x() + d.z() * d.z()) <= settings.raiseMaxReach;
+    }
+
+    /** Hand up in the storm: slam it down fast to call the bolt where it points. */
+    private void raised(Sample s, Vec vMain, Vec vOff, List<Event> out) {
+        boolean main = raisedHand == Hand.MAIN;
+        if (!(main ? s.mainGrip() : s.offGrip()) || stageTicks > settings.raisedTimeout) {
+            cockedHand = raisedHand;
+            overload(out);
+            return;
+        }
+        Vec pos = main ? s.mainPos() : s.offPos();
+        Vec v = main ? vMain : vOff;
+        raisedPeak = Math.max(raisedPeak, pos.y());
+        callFast = -v.y() >= settings.callSpeed ? callFast + 1 : 0;
+        if (callFast >= settings.callTicks && raisedPeak - pos.y() >= settings.callDrop) {
+            Vec dir = (main ? s.mainDir() : s.offDir()).normalized();
+            enter(Stage.IDLE);
+            startHold = 0;
+            needsRelease = true;
+            out.add(new Event(Type.CALL_DOWN, raisedHand, dir));
         }
     }
 
@@ -217,6 +323,10 @@ public final class LightningGestureRecognizer {
         stage = Stage.IDLE;
         stageTicks = startHold = 0;
         prevMain = prevOff = prevVelMain = prevVelOff = null;
+        strokeMain.reset();
+        strokeOff.reset();
+        raiseHold = 0;
+        raiseCandidate = null;
         return out;
     }
 
@@ -236,5 +346,28 @@ public final class LightningGestureRecognizer {
     private static Vec flat(Vec v) {
         Vec f = new Vec(v.x(), 0, v.z()).normalized();
         return f.length() < 1e-6 ? new Vec(0, 0, -1) : f;
+    }
+
+    /** One hand's fast downward stroke; when it ends: how far it went and on which tick. */
+    private static final class DownStroke {
+        double startY = Double.NaN;
+        int doneTick = Integer.MIN_VALUE / 2;
+        double drop;
+
+        void update(boolean grip, double y, double prevY, double vy, double speed, int tick) {
+            if (grip && -vy >= speed) {
+                if (Double.isNaN(startY)) startY = prevY;
+            } else if (!Double.isNaN(startY)) {
+                drop = startY - y;
+                doneTick = tick;
+                startY = Double.NaN;
+            }
+        }
+
+        void reset() {
+            startY = Double.NaN;
+            doneTick = Integer.MIN_VALUE / 2;
+            drop = 0;
+        }
     }
 }

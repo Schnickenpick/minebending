@@ -69,7 +69,7 @@ public class LightningArcRenderer extends EntityRenderer<LightningArcEntity, Lig
     }
 
     /** Points from a to b with random sideways offsets (ends fixed). */
-    private static Vector3f[] jagged(Vector3f a, Vector3f b, RandomSource r, float amount) {
+    static Vector3f[] jagged(Vector3f a, Vector3f b, RandomSource r, float amount) {
         Vector3f d = new Vector3f(b).sub(a);
         float len = d.length();
         int n = Math.max(3, (int) (len / 0.8f));
@@ -89,7 +89,7 @@ public class LightningArcRenderer extends EntityRenderer<LightningArcEntity, Lig
         return pts;
     }
 
-    private static void bolt(Matrix4fc m, VertexConsumer buffer, Vector3f[] pts, float width, float alpha) {
+    static void bolt(Matrix4fc m, VertexConsumer buffer, Vector3f[] pts, float width, float alpha) {
         for (int layer = 0; layer < RADII.length; layer++) {
             float rad = RADII[layer] * width;
             float red = layer == 0 ? 0.9f : 0.55f, green = layer == 0 ? 0.9f : 0.65f, blue = 1.0f;

@@ -23,7 +23,8 @@ public record BendPayload(Action action, InteractionHand hand, Vec3 origin, Vec3
         FIRE_BLAST, FLAME_START, FLAME_STOP, JETS_START, JETS_STOP, NOVA, // fire
         AIR_BLAST, AIR_JUMP, SHIELD_START, SHIELD_STOP, TORNADO,          // air
         WATER_DRAW, WATER_THROW, WATER_DROP, WAVE, FREEZE, WATER_SHIELD_START, WATER_SHIELD_STOP, // water
-        LIGHTNING_CHARGE, LIGHTNING_CANCEL, LIGHTNING_STRIKE  // fire: lightning
+        LIGHTNING_CHARGE, LIGHTNING_CANCEL, LIGHTNING_STRIKE, // fire: lightning
+        LIGHTNING_CALL_DOWN, LIGHTNING_BURST, REDIRECT_START, REDIRECT_STOP  // fire: advanced lightning
     }
 
     public static final Type<BendPayload> TYPE = new Type<>(Minebending.id("bend"));

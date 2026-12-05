@@ -108,7 +108,10 @@ public final class FireFx {
     /** Game time each player started charging (client-side, for the growing intensity). */
     private static final java.util.Map<Integer, Long> CHARGE_START = new java.util.HashMap<>();
 
-    /** Lightning gathering: sparks crackle around both hands and arcs jump between them, growing as it charges. */
+    /**
+     * Lightning gathering: the glowing arcs at the fingers are drawn by LightningChargeRenderer; this only adds a few
+     * stray sparks around the hands, and bright ones spitting off once charged.
+     */
     private static void lightningCharge(ClientLevel level, RandomSource r, Player p) {
         long now = level.getGameTime();
         long start = CHARGE_START.computeIfAbsent(p.getId(), k -> now);
@@ -127,21 +130,10 @@ public final class FireFx {
             a = c.add(side).add(bob);
             b = c.subtract(side).subtract(bob);
         }
-        int sparks = 1 + (int) (progress * 4);
         for (Vec3 hand : new Vec3[] {a, b}) {
-            for (int i = 0; i < sparks; i++) add(level, ParticleTypes.ELECTRIC_SPARK, hand.add(spread(r, 0.12)), spread(r, 0.05));
+            if (r.nextDouble() < 0.2 + progress * 0.3) add(level, ParticleTypes.ELECTRIC_SPARK, hand.add(spread(r, 0.15)), spread(r, 0.06));
         }
-        // an arc between the hands: a jagged line of sparks, re-drawn every tick so it crackles
-        if (r.nextDouble() < 0.35 + progress * 0.65) {
-            Vec3 d = b.subtract(a);
-            int n = Math.max(4, (int) (d.length() / 0.06));
-            for (int i = 1; i < n; i++) {
-                double f = (double) i / n;
-                double wild = Math.sin(Math.PI * f) * 0.08;
-                add(level, ParticleTypes.ELECTRIC_SPARK, a.add(d.scale(f)).add(spread(r, wild)), Vec3.ZERO);
-            }
-        }
-        if (progress >= 1 && r.nextInt(2) == 0) {      // fully charged: bright sparks spit off the hands
+        if (progress >= 1 && r.nextInt(3) == 0) {      // fully charged: bright sparks spit off the hands
             Vec3 hand = r.nextBoolean() ? a : b;
             add(level, ParticleTypes.END_ROD, hand, randomUnit(r).scale(0.06));
         }

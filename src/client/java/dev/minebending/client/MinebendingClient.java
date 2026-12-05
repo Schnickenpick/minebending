@@ -24,6 +24,7 @@ public class MinebendingClient implements ClientModInitializer {
         EntityRendererRegistry.register(ModEntities.FIREBALL, ctx -> new ThrownItemRenderer<>(ctx, 1.6f, true));
         EntityRendererRegistry.register(ModEntities.WATER_ORB, WaterOrbRenderer::new);
         EntityRendererRegistry.register(ModEntities.LIGHTNING_ARC, dev.minebending.client.render.LightningArcRenderer::new);
+        dev.minebending.client.render.LightningChargeRenderer.register();     // arcs at the fingers while charging
         ClientPlayNetworking.registerGlobalReceiver(FxPayload.TYPE, (payload, context) -> {
             FireFx.play(payload);      // each element's FX class ignores the kinds that aren't its own
             AirFx.play(payload);
