@@ -1,0 +1,5 @@
+# packwiz verifies files by hash: never let git touch line endings in the pack
+pack/** -text
+*.bat text eol=crlf
+gradlew text eol=lf
+*.jar binary
