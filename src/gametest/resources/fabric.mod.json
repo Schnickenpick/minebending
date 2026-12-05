@@ -5,7 +5,7 @@
   "name": "Minebending game tests",
   "environment": "*",
   "entrypoints": {
-    "fabric-gametest": ["dev.minebending.gametest.EarthGameTests", "dev.minebending.gametest.FireGameTests", "dev.minebending.gametest.AirGameTests", "dev.minebending.gametest.WaterGameTests", "dev.minebending.gametest.LightningGameTests"]
+    "fabric-gametest": ["dev.minebending.gametest.EarthGameTests", "dev.minebending.gametest.FireGameTests", "dev.minebending.gametest.AirGameTests", "dev.minebending.gametest.WaterGameTests", "dev.minebending.gametest.LightningGameTests", "dev.minebending.gametest.StructureGameTests"]
   },
   "depends": { "minebending": "*" }
 }
