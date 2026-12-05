@@ -124,6 +124,7 @@ public final class FireFx {
                 for (int i = 0; i < 6; i++) add(level, ParticleTypes.LAVA, at, Vec3.ZERO);
             }
             case NOVA -> nova(at);
+            default -> { }              // other elements' effects
         }
     }
 

@@ -30,6 +30,11 @@ public final class ClientBending {
         return p != null && BendingAttachments.is(p, Element.FIRE);
     }
 
+    public static boolean isAirbender() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p != null && BendingAttachments.is(p, Element.AIR);
+    }
+
     /** Is the server currently running the local player's fire jets? */
     public static boolean jetsActive() {
         LocalPlayer p = Minecraft.getInstance().player;

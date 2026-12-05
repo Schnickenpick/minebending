@@ -1,5 +1,6 @@
 package dev.minebending.network;
 
+import dev.minebending.air.AirBending;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.fire.FireBending;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -29,6 +30,11 @@ public final class ServerNetworking {
             case JETS_START -> FireBending.jetsStart(player);
             case JETS_STOP -> FireBending.jetsStop(player);
             case NOVA -> FireBending.nova(player);
+            case AIR_BLAST -> AirBending.blast(player, p.hand(), p.origin(), p.direction());
+            case AIR_JUMP -> AirBending.jump(player, p.direction());
+            case SHIELD_START -> AirBending.shieldStart(player);
+            case SHIELD_STOP -> AirBending.shieldStop(player);
+            case TORNADO -> AirBending.tornado(player, p.direction());
         }
     }
 }

@@ -20,7 +20,8 @@ import net.minecraft.world.phys.Vec3;
 public record BendPayload(Action action, InteractionHand hand, Vec3 origin, Vec3 direction, Vec3 velocity) implements CustomPacketPayload {
     public enum Action {
         LIFT, THROW, DROP, PILLAR, WALL,                                  // earth
-        FIRE_BLAST, FLAME_START, FLAME_STOP, JETS_START, JETS_STOP, NOVA  // fire
+        FIRE_BLAST, FLAME_START, FLAME_STOP, JETS_START, JETS_STOP, NOVA, // fire
+        AIR_BLAST, AIR_JUMP, SHIELD_START, SHIELD_STOP, TORNADO           // air
     }
 
     public static final Type<BendPayload> TYPE = new Type<>(Minebending.id("bend"));
