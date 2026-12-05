@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "minebending",
+  "version": "${version}",
+  "name": "Minebending",
+  "description": "Bending in Minecraft, built for VR (Vivecraft).",
+  "authors": ["Schnickenpick"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.minebending.Minebending"],
+    "client": ["dev.minebending.client.MinebendingClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "vivecraft": "*"
+  }
+}

@@ -1,0 +1,99 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = "Modrinth"
+                url = "https://api.modrinth.com/maven"
+            }
+        }
+        filter {
+            includeGroup "maven.modrinth"
+        }
+    }
+}
+
+loom {
+    splitEnvironmentSourceSets()
+
+    mods {
+        "minebending" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+}
+
+dependencies {
+    // Minecraft 26.x ships unobfuscated, so there are no mappings and mods use plain implementation/runtimeOnly.
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // Vivecraft in the dev client. Without a headset it runs in non-VR mode, which is enough to test that
+    // Minebending loads alongside it. Launch with -PnoVivecraft to leave it out.
+    if (!project.hasProperty('noVivecraft')) {
+        runtimeOnly "maven.modrinth:vivecraft:${project.vivecraft_version}"
+    }
+}
+
+processResources {
+    def version = project.version
+    inputs.property "version", version
+
+    filesMatching("fabric.mod.json") {
+        expand "version": version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+}
+
+java {
+    // Gradle finds/uses JDK 25 for compiling even when the default `java` on PATH is 21.
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Modpack (packwiz) - the main PC's Prism instance auto-updates from pack/ on GitHub on every launch.
+// ---------------------------------------------------------------------------------------------------------
+
+// Copies the freshly built jar into the pack under a fixed name (pack/mods/minebending.jar).
+tasks.register('packJar', Copy) {
+    group = 'minebending'
+    description = 'Builds the mod and copies it into pack/mods.'
+    from tasks.named('jar').flatMap { it.archiveFile }
+    into file('pack/mods')
+    rename { 'minebending.jar' }
+}
+
+// Refreshes the packwiz index, commits and pushes. The main PC picks it up on its next game launch.
+tasks.register('publishPack', Exec) {
+    group = 'minebending'
+    description = 'Builds the mod, updates the pack and pushes it to GitHub (main PC updates on next launch).'
+    dependsOn 'packJar'
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file('tools/publish-pack.ps1').absolutePath, '-Version', project.version
+}
+
+// Only refreshes the pack index locally (no git), e.g. after editing pack files by hand.
+tasks.register('refreshPack', Exec) {
+    group = 'minebending'
+    description = 'Copies the jar into the pack and refreshes the packwiz index without pushing.'
+    dependsOn 'packJar'
+    commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-File', file('tools/publish-pack.ps1').absolutePath, '-Version', project.version, '-NoPush'
+}

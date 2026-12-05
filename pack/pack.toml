@@ -1,0 +1,13 @@
+name = "Minebending"
+author = "Schnickenpick"
+version = "0.1.0"
+pack-format = "packwiz:1.1.0"
+
+[index]
+file = "index.toml"
+hash-format = "sha256"
+hash = "42e59b5b6f3055fbd05b91266884434e43f7639144b86709122aea78281eac12"
+
+[versions]
+fabric = "0.20.1"
+minecraft = "26.2"
