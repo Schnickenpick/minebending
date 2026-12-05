@@ -25,7 +25,7 @@ try {
     git diff --cached --quiet
     if ($LASTEXITCODE -eq 0) { Write-Host "Nothing changed, nothing to push."; exit 0 }
     $stamp = Get-Date -Format "yyyy-MM-dd HH:mm"
-    git commit -m "Publish Minebending $Version ($stamp)"
+    git commit -m "Publish Minebending $Version ($stamp)" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
     if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
     # Privacy guard: never publish a real email or the Windows user path.
     $noreply = '@users.noreply.github.com'

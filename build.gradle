@@ -40,11 +40,43 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
+    // Vivecraft API: compile against it, but Minebending must also run without Vivecraft installed, so every class
+    // touching Vivecraft lives in dev.minebending.client.vr / dev.minebending.vr and is only loaded when it's present.
+    compileOnly "maven.modrinth:vivecraft:${project.vivecraft_version}"
     // Vivecraft in the dev client. Without a headset it runs in non-VR mode, which is enough to test that
     // Minebending loads alongside it. Launch with -PnoVivecraft to leave it out.
     if (!project.hasProperty('noVivecraft')) {
         runtimeOnly "maven.modrinth:vivecraft:${project.vivecraft_version}"
     }
+
+    // Unit tests for pure logic (gesture recognition etc.)
+    testImplementation platform("org.junit:junit-bom:5.13.4")
+    testImplementation "org.junit.jupiter:junit-jupiter"
+    testRuntimeOnly "org.junit.platform:junit-platform-launcher"
+}
+
+test {
+    useJUnitPlatform()
+    testLogging {
+        events "failed"
+        exceptionFormat "full"
+    }
+}
+
+// Game tests: real Minecraft logic on a headless server (src/gametest). Run with: gradlew runGameTest
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "minebending-gametest"
+        enableGameTests = true
+        enableClientGameTests = false
+        eula = true
+    }
+}
+
+// Keep the headless test server small (the dev laptop has 8 GB RAM)
+loom.runs.matching { it.name == 'gameTest' }.configureEach {
+    vmArgs '-Xmx1G', '-XX:+UseSerialGC'
 }
 
 processResources {

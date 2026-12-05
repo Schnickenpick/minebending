@@ -10,6 +10,32 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 | Vivecraft | 26.2-1.3.15 |
 | Java | 25 |
 
+## How to bend (v0.2: earth)
+
+Pick your element: `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
+`/bending choose earth <players>`). Fire, air and water can be chosen but have no moves yet.
+
+**VR** (Vivecraft): bending uses the **grip** button of an **empty hand** (holding an item = normal Minecraft; the
+grip then scrolls the hotbar as usual).
+
+| Move | How |
+|---|---|
+| Lift | Point your hand at an earth block, hold grip, pull up calmly. The block flies to your hand and floats there. |
+| Throw | While holding a block: punch, or swing and let go of grip. Faster swing = harder throw. |
+| Drop | While holding a block: let go of grip without swinging. |
+| Pillar | Hold grip, point at the ground, flick your hand up sharply. A 3-block pillar shoots up and launches whatever stands on it. |
+| Wall | Hold both grips, sweep both hands up together. A 3x2 wall rises in front of you. |
+
+Each hand can hold its own block. Controllers vibrate on lift, throw and impact.
+
+**Keyboard/mouse** (aim with the crosshair, rebindable under Controls > Minebending): **R** lift / throw,
+**X** drop, **V** pillar, **G** wall.
+
+Earth blocks: dirt, grass, stone types, sand, gravel, clay, mud, terracotta, sandstone, netherrack, basalt, end
+stone and similar (`data/minebending/tags/block/earthbendable.json`). Never chests or other block entities, never
+unbreakable blocks, never in spawn protection or where you can't build. Thrown blocks land as blocks again (or drop
+as an item if there's no room), so nothing is lost or duplicated.
+
 ## How builds reach the gaming PC
 
 Development happens on the laptop. The gaming PC never needs Gradle, Git or Claude Code:
@@ -35,7 +61,8 @@ Test locally without touching the real launcher: set `MB_MC_DIR`, `MB_GAME_DIR` 
 ```
 gradlew runClient          # dev client, with Vivecraft in non-VR mode
 gradlew runClient -PnoVivecraft
-gradlew build              # just compile
+gradlew build              # compile + unit tests (gesture recognizer)
+gradlew runGameTest        # game tests on a headless server (lift, throw, pillar, wall...), ~1 GB RAM
 gradlew refreshPack        # copy jar into pack/ and refresh the index, no push
 gradlew publishPack        # build, update pack, commit + push -> gaming PC updates on next launch
 ```
