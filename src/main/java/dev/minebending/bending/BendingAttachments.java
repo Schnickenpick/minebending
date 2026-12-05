@@ -4,6 +4,7 @@ import dev.minebending.Minebending;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentSyncPredicate;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
@@ -14,7 +15,16 @@ public final class BendingAttachments {
             .copyOnDeath()
             .syncWith(Element.STREAM_CODEC.cast(), AttachmentSyncPredicate.all()));
 
+    /** Live firebending state (flame stream / jets, see FireBending bits): not saved, synced so others see the fire. */
+    public static final AttachmentType<Byte> FIRE_STATE = AttachmentRegistry.<Byte>create(Minebending.id("fire_state"), b -> b
+            .syncWith(ByteBufCodecs.BYTE.cast(), AttachmentSyncPredicate.all()));
+
     private BendingAttachments() {}
+
+    public static byte fireState(Player player) {
+        Byte b = player.getAttached(FIRE_STATE);
+        return b == null ? 0 : b;
+    }
 
     public static void init() {}
 

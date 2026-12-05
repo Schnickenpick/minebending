@@ -25,6 +25,31 @@ public final class ClientBending {
         return p != null && BendingAttachments.is(p, Element.EARTH);
     }
 
+    public static boolean isFirebender() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p != null && BendingAttachments.is(p, Element.FIRE);
+    }
+
+    /** Is the server currently running the local player's fire jets? */
+    public static boolean jetsActive() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p != null && (BendingAttachments.fireState(p) & dev.minebending.fire.FireBending.JETS) != 0;
+    }
+
+    /**
+     * Fire jet thrust on the local player (the client moves its own player; the server only runs the fuel and
+     * resets fall damage). {@code push} = direction the jets push the player, length 0..1 = throttle.
+     */
+    public static void applyJetThrust(LocalPlayer p, Vec3 push) {
+        Vec3 v = p.getDeltaMovement();
+        double up = Math.min(v.y + 0.08 + 0.10 * Math.max(0, push.y), 0.55);      // 0.08 cancels gravity
+        Vec3 flat = new Vec3(push.x, 0, push.z).scale(0.05);
+        Vec3 h = new Vec3(v.x, 0, v.z).add(flat);
+        if (h.length() > 0.6) h = h.normalize().scale(0.6);
+        p.setDeltaMovement(h.x, push.y > 0.2 ? up : Math.max(v.y + 0.06, -0.2), h.z);
+        p.resetFallDistance();
+    }
+
     /** The block the local player currently holds in that hand (as synced from the server). */
     public static @Nullable BentBlockEntity heldBlock(InteractionHand hand) {
         Minecraft mc = Minecraft.getInstance();

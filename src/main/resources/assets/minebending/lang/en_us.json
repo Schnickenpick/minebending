@@ -1,8 +1,9 @@
 {
   "entity.minebending.bent_block": "Bent Block",
+  "entity.minebending.fireball": "Fire Blast",
   "key.category.minebending.bending": "Minebending",
-  "key.minebending.earth_lift_throw": "Earth: lift / throw",
-  "key.minebending.earth_drop": "Earth: drop held block",
-  "key.minebending.earth_pillar": "Earth: pillar",
-  "key.minebending.earth_wall": "Earth: wall"
+  "key.minebending.move_1": "Move 1 (Earth: lift / throw, Fire: blast)",
+  "key.minebending.move_2": "Move 2 (Earth: drop, Fire: flamethrower - hold)",
+  "key.minebending.move_3": "Move 3 (Earth: pillar, Fire: jets - hold)",
+  "key.minebending.move_4": "Move 4 (Earth: wall, Fire: nova)"
 }

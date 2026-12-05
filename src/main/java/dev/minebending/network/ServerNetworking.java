@@ -1,6 +1,7 @@
 package dev.minebending.network;
 
 import dev.minebending.earth.EarthBending;
+import dev.minebending.fire.FireBending;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,6 +11,7 @@ public final class ServerNetworking {
 
     public static void init() {
         PayloadTypeRegistry.serverboundPlay().register(BendPayload.TYPE, BendPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(FxPayload.TYPE, FxPayload.CODEC);
         // Fabric runs play payload handlers on the server thread
         ServerPlayNetworking.registerGlobalReceiver(BendPayload.TYPE, (payload, context) -> handle(context.player(), payload));
     }
@@ -21,6 +23,12 @@ public final class ServerNetworking {
             case DROP -> EarthBending.drop(player, p.hand());
             case PILLAR -> EarthBending.pillar(player, p.hand(), p.origin(), p.direction());
             case WALL -> EarthBending.wall(player, p.direction());
+            case FIRE_BLAST -> FireBending.blast(player, p.hand(), p.origin(), p.direction());
+            case FLAME_START -> FireBending.flameStart(player, p.hand());
+            case FLAME_STOP -> FireBending.flameStop(player);
+            case JETS_START -> FireBending.jetsStart(player);
+            case JETS_STOP -> FireBending.jetsStop(player);
+            case NOVA -> FireBending.nova(player);
         }
     }
 }

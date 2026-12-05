@@ -10,10 +10,12 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 | Vivecraft | 26.2-1.3.15 |
 | Java | 25 |
 
-## How to bend (v0.2: earth)
+## How to bend (v0.3: earth + fire)
 
 Pick your element: `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
-`/bending choose earth <players>`). Fire, air and water can be chosen but have no moves yet.
+`/bending choose earth <players>`). Earth and fire have moves; air and water can be chosen but do nothing yet.
+
+### Earth
 
 **VR** (Vivecraft): bending uses the **grip** button of an **empty hand** (holding an item = normal Minecraft; the
 grip then scrolls the hotbar as usual).
@@ -30,6 +32,21 @@ Each hand can hold its own block. Controllers vibrate on lift, throw and impact.
 
 **Keyboard/mouse** (aim with the crosshair, rebindable under Controls > Minebending): **R** lift / throw,
 **X** drop, **V** pillar, **G** wall.
+
+### Fire
+
+`/bending choose fire`. Grip of an empty hand again; little flames flicker in your hand while you hold grip.
+
+| Move | VR | Keyboard |
+|---|---|---|
+| Fire blast | Hold grip and punch. Alternate fists for a barrage (each fist ~3 per second). | R |
+| Flamethrower | Hold grip, stretch your arm out and hold it steady; aim by moving your hand. Up to 4 s, then it overheats briefly. Pull your arm in or let go to stop. | hold X |
+| Fire jets | Hold both grips and point both hands at the ground. Tilt your hands to steer. 3 s of fuel, refills when you land; no fall damage while jetting. | hold V (steer with the mouse) |
+| Fire nova | Hold both grips and slam both hands down. A ring of fire blasts everything around you away. | G |
+
+Fire burns and knocks back mobs and players but **never sets blocks on fire** (no burned-down houses). Underwater it
+just hisses into steam. All effects are particles generated on each player's own PC; turn *Particles* down in video
+settings if VR frame rate suffers.
 
 Earth blocks: dirt, grass, stone types, sand, gravel, clay, mud, terracotta, sandstone, netherrack, basalt, end
 stone and similar (`data/minebending/tags/block/earthbendable.json`). Never chests or other block entities, never

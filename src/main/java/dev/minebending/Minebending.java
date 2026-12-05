@@ -4,6 +4,7 @@ import dev.minebending.bending.BendingAttachments;
 import dev.minebending.bending.BendingCommands;
 import dev.minebending.bending.Cooldowns;
 import dev.minebending.earth.TerrainRaiser;
+import dev.minebending.fire.FireBending;
 import dev.minebending.network.ServerNetworking;
 import dev.minebending.registry.ModEntities;
 import net.fabricmc.api.ModInitializer;
@@ -26,10 +27,14 @@ public class Minebending implements ModInitializer {
         BendingAttachments.init();
         ServerNetworking.init();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BendingCommands.register(dispatcher));
-        ServerTickEvents.END_SERVER_TICK.register(server -> TerrainRaiser.tick());
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            TerrainRaiser.tick();
+            FireBending.tick(server);
+        });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             TerrainRaiser.clear();
             Cooldowns.clearAll();
+            FireBending.clearAll();
         });
         LOGGER.info("Minebending loaded");
     }

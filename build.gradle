@@ -75,6 +75,11 @@ fabricApi {
 }
 
 // Keep the headless test server small (the dev laptop has 8 GB RAM)
+// Dev client: 2 GB is plenty for testing and leaves room on the 8 GB laptop
+loom.runs.matching { it.name == 'client' }.configureEach {
+    vmArgs '-Xmx2G', '-Xms1G', '-XX:+UseZGC'
+}
+
 loom.runs.matching { it.name == 'gameTest' }.configureEach {
     vmArgs '-Xmx1G', '-XX:+UseSerialGC'
 }

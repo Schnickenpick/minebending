@@ -18,7 +18,10 @@ import net.minecraft.world.phys.Vec3;
  * @param velocity  THROW only: hand velocity in m/s (desktop sends a fixed speed along the look direction)
  */
 public record BendPayload(Action action, InteractionHand hand, Vec3 origin, Vec3 direction, Vec3 velocity) implements CustomPacketPayload {
-    public enum Action { LIFT, THROW, DROP, PILLAR, WALL }
+    public enum Action {
+        LIFT, THROW, DROP, PILLAR, WALL,                                  // earth
+        FIRE_BLAST, FLAME_START, FLAME_STOP, JETS_START, JETS_STOP, NOVA  // fire
+    }
 
     public static final Type<BendPayload> TYPE = new Type<>(Minebending.id("bend"));
     public static final StreamCodec<FriendlyByteBuf, BendPayload> CODEC = StreamCodec.of(BendPayload::write, BendPayload::read);

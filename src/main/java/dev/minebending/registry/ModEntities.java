@@ -2,6 +2,7 @@ package dev.minebending.registry;
 
 import dev.minebending.Minebending;
 import dev.minebending.earth.BentBlockEntity;
+import dev.minebending.fire.FireballEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -17,6 +18,15 @@ public final class ModEntities {
                     .noSummon()
                     .clientTrackingRange(10)
                     .updateInterval(1));          // every tick: held blocks follow the hand smoothly
+
+    public static final EntityType<FireballEntity> FIREBALL = register("fireball",
+            EntityType.Builder.<FireballEntity>of(FireballEntity::new, MobCategory.MISC)
+                    .sized(0.5f, 0.5f)
+                    .noLootTable()
+                    .noSummon()
+                    .fireImmune()
+                    .clientTrackingRange(8)
+                    .updateInterval(2));
 
     private ModEntities() {}
 
