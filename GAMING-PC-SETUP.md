@@ -18,8 +18,11 @@ automatically before the game starts.
 
 ## 2. Import the instance
 
-Prism > **Add Instance** > **Import** > paste the zip URL (see the release on GitHub) or pick the downloaded
-`Minebending-VR.zip` > OK.
+Prism > **Add Instance** > **Import** > paste this link > OK:
+
+```
+https://github.com/Schnickenpick/minebending/releases/download/instance/Minebending-VR.zip
+```
 
 The first launch shows a small packwiz window that downloads Vivecraft, Minebending and the performance mods.
 Every later launch only downloads what changed.
