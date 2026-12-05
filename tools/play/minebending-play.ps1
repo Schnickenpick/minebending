@@ -228,6 +228,32 @@ try {
 if (-not $updateOk) { Write-Warn "Mod update failed (no internet?). Starting with the mods from last time." }
 
 # =============================================================================================================
+# Force Minecraft's Java onto the high-performance GPU (Windows Graphics settings, per user, no admin needed).
+# Minecraft's Java only exists after the first game start, so this also catches it on the next run.
+# =============================================================================================================
+$GpuKey = if ($env:MB_GPU_REG_KEY) { $env:MB_GPU_REG_KEY } else { "HKCU:\Software\Microsoft\DirectX\UserGpuPreferences" }
+$runtimeRoots = @(
+    (Join-Path $env:USERPROFILE "curseforge\minecraft\Install\runtime"),
+    (Join-Path $McDir "runtime"),
+    (Join-Path $env:LOCALAPPDATA "Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime")
+) | Where-Object { Test-Path $_ }
+$javaExes = foreach ($r in $runtimeRoots) {
+    Get-ChildItem $r -Recurse -Include javaw.exe, java.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName
+}
+if ($javaExes) {
+    if (-not (Test-Path $GpuKey)) { New-Item -Path $GpuKey -Force | Out-Null }
+    $set = 0
+    foreach ($exe in $javaExes) {
+        $current = (Get-ItemProperty -Path $GpuKey -Name $exe -ErrorAction SilentlyContinue).$exe
+        if ($current -ne "GpuPreference=2;") {
+            New-ItemProperty -Path $GpuKey -Name $exe -Value "GpuPreference=2;" -PropertyType String -Force | Out-Null
+            $set++
+        }
+    }
+    if ($set) { Write-Host "Set $set Minecraft Java file(s) to use the high-performance GPU." }
+}
+
+# =============================================================================================================
 # Open the app
 # =============================================================================================================
 if (-not $Interactive) { Write-Host "MB_NO_LAUNCH set, not opening anything."; exit 0 }

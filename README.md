@@ -74,4 +74,5 @@ Vivecraft and Minebending, which Gradle already provides) and run `gradlew runCl
 
 ## Gaming PC setup (once)
 
-See [GAMING-PC-SETUP.md](GAMING-PC-SETUP.md).
+See [GAMING-PC-SETUP.md](GAMING-PC-SETUP.md). An AI agent on the gaming PC (opencode) can do it from
+[AGENT-SETUP.md](AGENT-SETUP.md); it reports back through issues in the private repo `Schnickenpick/minebending-relay`.
