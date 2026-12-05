@@ -22,10 +22,11 @@ import net.minecraft.world.phys.Vec3;
 public final class AirFx {
     private static final double VISIBLE_RANGE = 64;
 
-    /** Multi-tick effects (the tornado lives for 3 s). */
+    /** Multi-tick effects (a rolling gust). */
     private interface Anim { boolean tick(ClientLevel level, RandomSource r); }
 
     private static final List<Anim> ANIMS = new ArrayList<>();
+    private static final List<TornadoAnim> TORNADOES = new ArrayList<>();
 
     private AirFx() {}
 
@@ -34,6 +35,7 @@ public final class AirFx {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) {
             ANIMS.clear();
+            TORNADOES.clear();
             return;
         }
         RandomSource r = level.getRandom();
@@ -42,9 +44,22 @@ public final class AirFx {
         for (Player p : level.players()) {
             if (p.distanceToSqr(cam) > VISIBLE_RANGE * VISIBLE_RANGE) continue;
             if ((BendingAttachments.airState(p) & AirBending.SHIELD) != 0) shield(level, r, p, time);
+            if (p.isFallFlying() && BendingAttachments.is(p, dev.minebending.bending.Element.AIR)
+                    && dev.minebending.air.Glider.holdsGlider(p)) gliderTrail(level, r, p);
         }
         Iterator<Anim> it = ANIMS.iterator();
         while (it.hasNext()) if (!it.next().tick(level, r)) it.remove();
+        Iterator<TornadoAnim> tit = TORNADOES.iterator();
+        while (tit.hasNext()) if (!tit.next().tick(level, r)) tit.remove();
+    }
+
+    /** Airbenders ride the wind: a couple of wisps stream off the glider. */
+    private static void gliderTrail(ClientLevel level, RandomSource r, Player p) {
+        if (r.nextInt(2) != 0) return;
+        Vec3 back = p.getDeltaMovement().scale(-0.3);
+        Vec3 side = new Vec3(-p.getLookAngle().z, 0, p.getLookAngle().x).normalize().scale(0.9 * (r.nextBoolean() ? 1 : -1));
+        Vec3 pos = p.position().add(0, p.getBbHeight() * 0.6, 0).add(side);
+        add(level, ParticleTypes.CLOUD, pos, back.add(spread(r, 0.02)));
     }
 
     /** Three tilted rings of wind spinning around the player, plus a few wisps on the sphere. */
@@ -89,6 +104,15 @@ public final class AirFx {
             case AIR_BLAST -> blast(level, r, at, fx.dir());
             case AIR_JUMP -> jump(level, r, at);
             case TORNADO -> tornado(at, fx.dir());
+            case TORNADO_END -> {
+                tornadoEnd(at);
+                for (int i = 0; i < 20; i++) {
+                    double a = r.nextDouble() * Math.PI * 2;
+                    Vec3 out = new Vec3(Math.cos(a), 0, Math.sin(a));
+                    add(level, ParticleTypes.CLOUD, at.add(out.scale(0.8)).add(0, r.nextDouble() * 4, 0), out.scale(0.35).add(0, 0.05, 0));
+                }
+                add(level, ParticleTypes.GUST, at.add(0, 1.5, 0), Vec3.ZERO);
+            }
             case AIR_DEFLECT -> {
                 add(level, ParticleTypes.SMALL_GUST, at, Vec3.ZERO);
                 for (int i = 0; i < 6; i++) add(level, ParticleTypes.CLOUD, at, fx.dir().scale(0.15).add(spread(r, 0.08)));
@@ -136,38 +160,81 @@ public final class AirFx {
     }
 
     /**
-     * The tornado: a funnel of spiralling cloud that widens with height, dust whirling at the base. Simulated on the
-     * client from start + velocity, exactly like the server moves it.
+     * A channelled tornado. The server sends its position and velocity every few ticks while it lives; in between the
+     * client moves it on by the velocity. It fades if the updates stop (e.g. out of range), and ends on TORNADO_END.
      */
-    private static void tornado(Vec3 start, Vec3 velocity) {
-        ANIMS.add(new Anim() {
-            int t;
+    private static final class TornadoAnim {
+        private static final double MATCH_DISTANCE = 3.0;   // an update this close belongs to this tornado
+        private static final int TIMEOUT = 12;               // ticks without an update
 
-            @Override
-            public boolean tick(ClientLevel level, RandomSource r) {
-                t++;
-                Vec3 base = start.add(velocity.scale(t));
-                int layers = 8;
-                for (int j = 0; j < layers; j++) {
-                    double h = j * (AirBending.TORNADO_HEIGHT / layers);
-                    double radius = 0.35 + h * 0.3;
-                    for (int arm = 0; arm < 2; arm++) {
-                        double a = t * 0.7 + j * 0.55 + arm * Math.PI;
-                        double cx = Math.cos(a), cz = Math.sin(a);
-                        Vec3 pos = base.add(cx * radius, h + r.nextDouble() * 0.4, cz * radius);
-                        Vec3 v = new Vec3(-cz * 0.3, 0.06, cx * 0.3).add(velocity);
-                        add(level, (j & 1) == 0 ? ParticleTypes.CLOUD : ParticleTypes.WHITE_SMOKE, pos, v);
-                    }
-                }
-                for (int i = 0; i < 3; i++) {           // dust ring at the base
-                    double a = r.nextDouble() * Math.PI * 2;
-                    double cx = Math.cos(a), cz = Math.sin(a);
-                    add(level, ParticleTypes.POOF, base.add(cx * 1.2, 0.1, cz * 1.2), new Vec3(-cz * 0.15, 0.03, cx * 0.15));
-                }
-                if (t % 5 == 0) add(level, ParticleTypes.SMALL_GUST, base.add(jitter(r, 0.8), 1 + r.nextDouble() * 3, jitter(r, 0.8)), Vec3.ZERO);
-                return t < AirBending.TORNADO_TICKS;
+        Vec3 base;
+        Vec3 velocity;
+        int t, sinceUpdate;
+        boolean ended;
+
+        TornadoAnim(Vec3 base, Vec3 velocity) {
+            this.base = base;
+            this.velocity = velocity;
+        }
+
+        boolean tick(ClientLevel level, RandomSource r) {
+            if (ended || ++sinceUpdate > TIMEOUT) return false;
+            t++;
+            base = base.add(velocity);
+            funnel(level, r, base, velocity, t);
+            return true;
+        }
+    }
+
+    private static void tornado(Vec3 pos, Vec3 velocity) {
+        TornadoAnim match = nearestTornado(pos);
+        if (match == null) {
+            TORNADOES.add(new TornadoAnim(pos, velocity));
+            return;
+        }
+        match.base = pos;
+        match.velocity = velocity;
+        match.sinceUpdate = 0;
+    }
+
+    private static void tornadoEnd(Vec3 pos) {
+        TornadoAnim match = nearestTornado(pos);
+        if (match != null) match.ended = true;
+    }
+
+    private static TornadoAnim nearestTornado(Vec3 pos) {
+        TornadoAnim best = null;
+        double bestD = TornadoAnim.MATCH_DISTANCE * TornadoAnim.MATCH_DISTANCE;
+        for (TornadoAnim a : TORNADOES) {
+            double d = a.base.distanceToSqr(pos);
+            if (d <= bestD) {
+                bestD = d;
+                best = a;
             }
-        });
+        }
+        return best;
+    }
+
+    /** One tick of the tornado: a funnel of spiralling cloud that widens with height, dust whirling at the base. */
+    private static void funnel(ClientLevel level, RandomSource r, Vec3 base, Vec3 velocity, int t) {
+        int layers = 8;
+        for (int j = 0; j < layers; j++) {
+            double h = j * (AirBending.TORNADO_HEIGHT / layers);
+            double radius = 0.35 + h * 0.3;
+            for (int arm = 0; arm < 2; arm++) {
+                double a = t * 0.7 + j * 0.55 + arm * Math.PI;
+                double cx = Math.cos(a), cz = Math.sin(a);
+                Vec3 pos = base.add(cx * radius, h + r.nextDouble() * 0.4, cz * radius);
+                Vec3 v = new Vec3(-cz * 0.3, 0.06, cx * 0.3).add(velocity);
+                add(level, (j & 1) == 0 ? ParticleTypes.CLOUD : ParticleTypes.WHITE_SMOKE, pos, v);
+            }
+        }
+        for (int i = 0; i < 3; i++) {           // dust ring at the base
+            double a = r.nextDouble() * Math.PI * 2;
+            double cx = Math.cos(a), cz = Math.sin(a);
+            add(level, ParticleTypes.POOF, base.add(cx * 1.2, 0.1, cz * 1.2), new Vec3(-cz * 0.15, 0.03, cx * 0.15));
+        }
+        if (t % 5 == 0) add(level, ParticleTypes.SMALL_GUST, base.add(jitter(r, 0.8), 1 + r.nextDouble() * 3, jitter(r, 0.8)), Vec3.ZERO);
     }
 
     // ---------------------------------------------------------------------------------------------- helpers
@@ -194,5 +261,8 @@ public final class AirFx {
         return v.normalize();
     }
 
-    public static void clear() { ANIMS.clear(); }
+    public static void clear() {
+        ANIMS.clear();
+        TORNADOES.clear();
+    }
 }

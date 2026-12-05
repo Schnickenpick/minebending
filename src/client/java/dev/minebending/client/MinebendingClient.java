@@ -39,6 +39,7 @@ public class MinebendingClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             DesktopControls.tick(mc);
             dev.minebending.client.hud.BendingHudOverlay.tick(mc);
+            ClientGlider.tick(mc);
             FireFx.tick(mc);
             AirFx.tick(mc);
             WaterFx.tick(mc);

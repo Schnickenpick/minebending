@@ -29,6 +29,8 @@ public class Minebending implements ModInitializer {
     @Override
     public void onInitialize() {
         ModEntities.init();
+        dev.minebending.registry.ModItems.init();
+        dev.minebending.air.Glider.init();
         BendingAttachments.init();
         ServerNetworking.init();
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> BendingCommands.register(dispatcher));
