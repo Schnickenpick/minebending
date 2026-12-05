@@ -19,7 +19,8 @@ public record FxPayload(Kind kind, Vec3 pos, Vec3 dir) implements CustomPacketPa
         BURST, STEAM, NOVA, OVERHEAT,
         AIR_BLAST, AIR_JUMP, TORNADO, AIR_DEFLECT, AIR_EXHAUSTED,  // air
         WATER_SPLASH, WATER_DRAW, WATER_WAVE, WATER_FREEZE, // water
-        LIGHTNING_IMPACT, LIGHTNING_FIZZLE, LIGHTNING_OVERLOAD  // fire: lightning
+        LIGHTNING_IMPACT, LIGHTNING_FIZZLE, LIGHTNING_OVERLOAD, // fire: lightning
+        TORNADO_END                                             // air: a channelled tornado dies down (TORNADO = position update)
     }
 
     public static final Type<FxPayload> TYPE = new Type<>(Minebending.id("fx"));

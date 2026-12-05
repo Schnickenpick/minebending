@@ -76,7 +76,7 @@ Keyboard: hold **B** and swirl the mouse in circles to charge, then aim and let 
 | Air blast | Hold grip and shove your hand forward (the way you're looking). A gust knocks mobs and players back, blows out fire and sends arrows and fire blasts flying the way you pushed. Each hand ~2 per second. | R |
 | Air shield | Hold both grips and spread your arms wide, hold still for a moment. A sphere of wind pushes everything away and bounces projectiles back. Up to 5 s, then you need a short breather. Let go or bring your hands together to stop. | hold X |
 | Air jump | Hold both grips and push both hands down fast. Launches you up and the way you look; works once more in mid-air. No fall damage until you land. | V (jumps where you look) |
-| Tornado | Hold both grips and sweep both hands sideways together. A whirlwind drifts forward, lifts and spins mobs, then flings them out. | G |
+| Tornado | Hold both grips and stir: move both hands in horizontal circles, like stirring a big whirlwind. After about a second a tornado spawns in front of you. It lives as long as you keep circling and **follows where you look** (look down at a spot to bring it there), lifting and spinning mobs. Stop circling or let go and it flings them out and dies down. Uses the same air stamina as the shield (up to 10 s). | hold G, steer with your view |
 
 Air pushes and lifts but does no direct damage (falls still hurt) and **never moves or breaks blocks**.
 
@@ -84,6 +84,28 @@ Earth blocks: dirt, grass, stone types, sand, gravel, clay, mud, terracotta, san
 stone and similar (`data/minebending/tags/block/earthbendable.json`). Never chests or other block entities, never
 unbreakable blocks, never in spawn protection or where you can't build. Thrown blocks land as blocks again (or drop
 as an item if there's no room), so nothing is lost or duplicated.
+
+### Aang's glider
+
+The **Glider Staff** (`minebending:glider`) glides like an elytra, held in either hand, for everyone. Craft it from
+orange wool, a phantom membrane, red wool and sticks (repair it with phantom membranes), or find one in an air temple.
+
+```
+O P O      O = orange wool, P = phantom membrane
+R | R      R = red wool, | = stick
+  |
+```
+
+| | VR | Keyboard |
+|---|---|---|
+| Open | Holding the glider, jump or fall and spread both arms wide like wings. (The jump button in mid-air works too.) | jump in mid-air (like an elytra), or use (right click) while falling |
+| Steer | Look where you want to go: look down to dive and pick up speed, up to climb. | mouse |
+| Close | Bring your arms in (hands together). | use (right click) again, or land |
+| Gust boost (airbenders) | Push both hands back fast, like a swimming stroke: a gust behind you shoots you forward. About once a second. | V |
+
+Airbenders are at home in the sky: they sink more slowly, can boost, and their glider never wears out. Everyone
+else sinks a little faster, slows down a little sooner and wears the glider out like an elytra (one point per second
+of gliding, 400 in total).
 
 ### Water
 

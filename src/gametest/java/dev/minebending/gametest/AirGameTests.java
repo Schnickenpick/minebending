@@ -177,8 +177,56 @@ public class AirGameTests {
         Pig pig = pig(h, 4, 3, true);
         double startY = pig.getY();
         check(h, AirBending.tornado(p, new Vec3(0, 0, 1)), "tornado");
-        check(h, !AirBending.tornado(p, new Vec3(0, 0, 1)), "tornado cooldown");
-        h.succeedWhen(() -> check(h, pig.getY() > startY + 1.5, "pig lifted (" + startY + " -> " + pig.getY() + ")"));
+        check(h, !AirBending.tornado(p, new Vec3(0, 0, 1)), "only one tornado at a time");
+        check(h, (BendingAttachments.airState(p) & AirBending.TORNADO) != 0, "channelling is synced");
+        h.succeedWhen(() -> {
+            check(h, pig.getY() > startY + 1.5, "pig lifted (" + startY + " -> " + pig.getY() + ")");
+            AirBending.tornadoStop(p);
+        });
+    }
+
+    @GameTest(maxTicks = 100)
+    public void tornadoFollowsLookAndEndsOnStop(GameTestHelper h) {
+        floor(h);
+        ServerPlayer p = bender(h, Element.AIR, 4.5, 0.5);
+        p.setYRot(0);                                  // facing +z
+        p.setXRot(0);
+        check(h, AirBending.tornado(p, p.getLookAngle()), "tornado");
+        Vec3 start = AirBending.tornadoPosition(p);
+        check(h, start != null && start.z > p.getZ() + 2, "spawns in front (" + start + ")");
+        p.setYRot(-90);                                // turn to face +x: the tornado follows
+        h.runAfterDelay(40, () -> {
+            Vec3 now = AirBending.tornadoPosition(p);
+            check(h, now != null, "still channelling");
+            check(h, now.x > start.x + 2.5, "moved where the bender looks (" + start + " -> " + now + ")");
+            check(h, AirBending.tornadoStop(p), "stop");
+            check(h, AirBending.tornadoPosition(p) == null, "gone");
+            check(h, (BendingAttachments.airState(p) & AirBending.TORNADO) == 0, "state cleared");
+            check(h, !AirBending.tornado(p, p.getLookAngle()), "cooldown after it ends");
+        });
+        h.runAfterDelay(42 + AirBending.TORNADO_COOLDOWN, () -> {
+            check(h, AirBending.tornado(p, p.getLookAngle()), "works again after the cooldown");
+            AirBending.tornadoStop(p);
+            h.succeed();
+        });
+    }
+
+    @GameTest(maxTicks = 300)
+    public void tornadoRunsOutOfStamina(GameTestHelper h) {
+        floor(h);
+        ServerPlayer p = bender(h, Element.AIR, 4.5, 0.5);
+        check(h, AirBending.tornado(p, new Vec3(0, 0, 1)), "tornado");
+        check(h, !AirBending.shieldStart(p), "no shield while stirring a tornado");
+        h.runAfterDelay(AirBending.SHIELD_MAX_STAMINA * AirBending.TORNADO_DRAIN_EVERY / 2, () -> {
+            check(h, AirBending.tornadoPosition(p) != null, "still going at half stamina");
+            check(h, AirBending.stamina(p) < AirBending.SHIELD_MAX_STAMINA * 3 / 4, "stamina drains (" + AirBending.stamina(p) + ")");
+        });
+        h.runAfterDelay(AirBending.SHIELD_MAX_STAMINA * AirBending.TORNADO_DRAIN_EVERY + 5, () -> {
+            check(h, AirBending.tornadoPosition(p) == null, "tornado ended: out of stamina");
+            check(h, !AirBending.tornado(p, new Vec3(0, 0, 1)), "exhausted: no new tornado");
+            check(h, !AirBending.shieldStart(p), "exhausted: no shield either");
+            h.succeed();
+        });
     }
 
     // ------------------------------------------------------------------------------------------------ blocks
@@ -197,10 +245,10 @@ public class AirGameTests {
         ServerPlayer p = bender(h, Element.AIR, 4.5, 0.5);
         Vec3 fwd = new Vec3(0, 0, 1);
         check(h, AirBending.blast(p, InteractionHand.MAIN_HAND, p.getEyePosition(), fwd), "blast");
-        check(h, AirBending.tornado(p, fwd), "tornado");
         check(h, AirBending.shieldStart(p), "shield");
-        h.runAfterDelay(AirBending.TORNADO_TICKS + 10, () -> {
-            AirBending.shieldStop(p);
+        check(h, AirBending.tornado(p, fwd), "tornado (ends the shield)");
+        h.runAfterDelay(60, () -> check(h, AirBending.tornadoStop(p), "tornado stops"));
+        h.runAfterDelay(70, () -> {
             for (Map.Entry<BlockPos, BlockState> e : before.entrySet()) {
                 check(h, h.getBlockState(e.getKey()).equals(e.getValue()), "block changed at " + e.getKey().toShortString());
             }

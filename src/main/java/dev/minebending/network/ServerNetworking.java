@@ -50,6 +50,9 @@ public final class ServerNetworking {
             case FREEZE -> WaterBending.freeze(player);
             case WATER_SHIELD_START -> WaterBending.shieldStart(player);
             case WATER_SHIELD_STOP -> WaterBending.shieldStop(player);
+            case TORNADO_STOP -> AirBending.tornadoStop(player);
+            case GLIDER_BOOST -> dev.minebending.air.Glider.boost(player, p.direction());
+            case GLIDER_CLOSE -> dev.minebending.air.Glider.close(player);
         }
     }
 }

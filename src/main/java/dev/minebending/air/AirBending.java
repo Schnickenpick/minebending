@@ -6,7 +6,6 @@ import dev.minebending.bending.Element;
 import dev.minebending.fire.FireballEntity;
 import dev.minebending.network.FxPayload;
 import dev.minebending.vr.ServerVr;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -30,8 +29,8 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Server-side airbending. Blast, jump and tornado are one-shot; the shield is channelled (start/stop from the
- * client, the server runs it every tick and cuts it off when the stamina runs out).
+ * Server-side airbending. Blast and jump are one-shot; the shield and the tornado are channelled (start/stop from the
+ * client, the server runs them every tick and cuts them off when the shared air stamina runs out).
  *
  * <p>Air pushes entities and projectiles around but never touches blocks.
  */
@@ -55,13 +54,18 @@ public final class AirBending {
     public static final double TORNADO_RADIUS = 2.8;
     public static final double TORNADO_HEIGHT = 6.0;
     public static final double TORNADO_LIFT = 3.5;       // caught mobs float about this high
-    public static final int TORNADO_TICKS = 60;
-    public static final double TORNADO_SPEED = 0.12;     // blocks/tick, drifts where you looked
-    public static final double TORNADO_START_DISTANCE = 3.0;
-    public static final int TORNADO_COOLDOWN = 100;
+    public static final double TORNADO_SPEED = 0.25;     // max blocks/tick towards where you look
+    public static final double TORNADO_START_DISTANCE = 3.5;
+    public static final double TORNADO_MIN_DISTANCE = 3.0;  // never closer to you than this
+    public static final double TORNADO_REACH = 20.0;     // follows your gaze up to this far
+    public static final int TORNADO_DRAIN_EVERY = 2;     // 1 air stamina per 2 ticks: 10 s from full
+    public static final int TORNADO_MIN_STAMINA = 10;    // needed to start one
+    public static final int TORNADO_COOLDOWN = 40;       // after it ends
+    public static final int TORNADO_FX_EVERY = 4;        // position updates for the clients' particles
 
     /** Synced state bits (see {@link BendingAttachments#AIR_STATE}): what other clients should draw. */
     public static final byte SHIELD = 1;
+    public static final byte TORNADO = 2;                // channelling a tornado
 
     private static final double MAX_ORIGIN_OFFSET = 3.0;
 
@@ -78,20 +82,19 @@ public final class AirBending {
     private static final class Tornado {
         final ServerLevel level;
         final UUID owner;
-        final Vec3 velocity;
+        Vec3 velocity = Vec3.ZERO;
         Vec3 pos;
         int age;
 
-        Tornado(ServerLevel level, UUID owner, Vec3 pos, Vec3 velocity) {
+        Tornado(ServerLevel level, UUID owner, Vec3 pos) {
             this.level = level;
             this.owner = owner;
             this.pos = pos;
-            this.velocity = velocity;
         }
     }
 
     private static final Map<UUID, State> STATES = new HashMap<>();
-    private static final List<Tornado> TORNADOES = new ArrayList<>();
+    private static final Map<UUID, Tornado> TORNADOES = new HashMap<>();     // one per bender, while channelling
 
     private AirBending() {}
 
@@ -206,6 +209,7 @@ public final class AirBending {
         if (!canBend(player)) return false;
         State s = state(player);
         if (player.level().getGameTime() < s.exhaustedUntil || s.stamina <= 0) return false;
+        if (TORNADOES.containsKey(player.getUUID())) return false;     // both hands are busy stirring
         if (!s.shield) s.shieldTicks = 0;
         s.shield = true;
         sync(player, s);
@@ -225,29 +229,70 @@ public final class AirBending {
     public static Vec3 shieldCenter(Player player) { return player.position().add(0, player.getBbHeight() / 2, 0); }
 
     // ---------------------------------------------------------------------------------------------- TORNADO
-    /** A whirlwind spawns in front of the player and drifts forward, lifting and spinning mobs, then flings them. */
+    /**
+     * Start channelling a tornado: a whirlwind spawns in front of the player and, while they keep stirring, follows
+     * where they look (lifting and spinning mobs). Ends with {@link #tornadoStop}, when the air stamina runs out, or
+     * when the bender can't bend any more; at the end the caught mobs are flung out.
+     */
     public static boolean tornado(ServerPlayer player, Vec3 direction) {
         if (!canBend(player) || !isFinite(direction)) return false;
         ServerLevel level = player.level();
-        if (!Cooldowns.tryUse(player.getUUID(), "air_tornado", level.getGameTime(), TORNADO_COOLDOWN)) return false;
+        long now = level.getGameTime();
+        State s = state(player);
+        if (TORNADOES.containsKey(player.getUUID()) || now < s.exhaustedUntil || s.stamina < TORNADO_MIN_STAMINA) return false;
+        if (!Cooldowns.ready(player.getUUID(), "air_tornado", now)) return false;
+        if (s.shield) {
+            s.shield = false;                   // the hands leave the shield to stir
+        }
 
         Vec3 flat = new Vec3(direction.x, 0, direction.z);
         if (flat.lengthSqr() < 1e-4) flat = player.getLookAngle().multiply(1, 0, 1);
         flat = flat.lengthSqr() > 1e-4 ? flat.normalize() : new Vec3(0, 0, 1);
-        Vec3 start = player.position().add(flat.scale(TORNADO_START_DISTANCE));
-        // stand on the ground if there is some just below (a tornado cast mid-jump still touches down)
-        BlockHitResult ground = level.clip(new ClipContext(start.add(0, 1, 0), start.add(0, -6, 0),
-                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        if (ground.getType() == HitResult.Type.BLOCK) start = new Vec3(start.x, ground.getLocation().y, start.z);
+        Vec3 start = onGround(level, player, player.position().add(flat.scale(TORNADO_START_DISTANCE)), 6);
 
-        Vec3 velocity = flat.scale(TORNADO_SPEED);
-        TORNADOES.add(new Tornado(level, player.getUUID(), start, velocity));
+        Tornado t = new Tornado(level, player.getUUID(), start);
+        TORNADOES.put(player.getUUID(), t);
+        sync(player, s);
         level.playSound(null, start.x, start.y, start.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 1.0f, 0.6f);
         level.playSound(null, start.x, start.y, start.z, SoundEvents.BREEZE_WHIRL, SoundSource.PLAYERS, 1.0f, 0.8f);
-        FxPayload.send(level, FxPayload.Kind.TORNADO, start, velocity);
+        FxPayload.send(level, FxPayload.Kind.TORNADO, start, Vec3.ZERO);
         ServerVr.haptic(player, InteractionHand.MAIN_HAND, 0.25f);
         ServerVr.haptic(player, InteractionHand.OFF_HAND, 0.25f);
         return true;
+    }
+
+    /** Stop channelling: the tornado flings what it holds and dies down. */
+    public static boolean tornadoStop(ServerPlayer player) {
+        Tornado t = TORNADOES.get(player.getUUID());
+        if (t == null) return false;
+        endTornado(t, player);
+        return true;
+    }
+
+    /** Where the tornado heads: the ground point the bender looks at (or their gaze direction), within reach. */
+    static Vec3 tornadoTarget(ServerPlayer owner) {
+        Vec3 eye = owner.getEyePosition();
+        Vec3 look = owner.getLookAngle();
+        Vec3 flatLook = new Vec3(look.x, 0, look.z);
+        flatLook = flatLook.lengthSqr() > 1e-4 ? flatLook.normalize() : new Vec3(0, 0, 1);
+        Vec3 target = owner.position().add(flatLook.scale(TORNADO_REACH));
+        if (look.y < -0.05) {                    // looking down: the spot on the ground you look at
+            BlockHitResult hit = owner.level().clip(new ClipContext(eye, eye.add(look.scale(TORNADO_REACH * 1.5)),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+            if (hit.getType() == HitResult.Type.BLOCK) target = hit.getLocation();
+        }
+        Vec3 rel = new Vec3(target.x - owner.getX(), 0, target.z - owner.getZ());
+        double d = rel.length();
+        if (d < TORNADO_MIN_DISTANCE) rel = flatLook.scale(TORNADO_MIN_DISTANCE);
+        else if (d > TORNADO_REACH) rel = rel.scale(TORNADO_REACH / d);
+        return new Vec3(owner.getX() + rel.x, owner.getY(), owner.getZ() + rel.z);
+    }
+
+    /** Stand on the ground if there is some near below (a tornado cast mid-jump still touches down; it climbs steps). */
+    private static Vec3 onGround(ServerLevel level, Entity source, Vec3 at, double depth) {
+        BlockHitResult ground = level.clip(new ClipContext(at.add(0, 1.5, 0), at.add(0, -depth, 0),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, source));
+        return ground.getType() == HitResult.Type.BLOCK ? new Vec3(at.x, ground.getLocation().y, at.z) : at;
     }
 
     // ------------------------------------------------------------------------------------------------- tick
@@ -266,12 +311,12 @@ public final class AirBending {
                     s.shield = false;
                     sync(player, s);
                 }
-                continue;
+                continue;                       // a tornado without its bender ends in tickTornadoes
             }
             tickShield(player, s);
             tickJump(player, s);
         }
-        tickTornadoes();
+        tickTornadoes(server);
     }
 
     private static void tickJump(ServerPlayer player, State s) {
@@ -290,7 +335,7 @@ public final class AirBending {
     private static void tickShield(ServerPlayer player, State s) {
         ServerLevel level = player.level();
         if (!s.shield) {
-            s.stamina = Math.min(SHIELD_MAX_STAMINA, s.stamina + 1);
+            if (!TORNADOES.containsKey(player.getUUID())) s.stamina = Math.min(SHIELD_MAX_STAMINA, s.stamina + 1);
             return;
         }
         Vec3 c = shieldCenter(player);
@@ -340,40 +385,81 @@ public final class AirBending {
         }
     }
 
-    private static void tickTornadoes() {
-        Iterator<Tornado> it = TORNADOES.iterator();
-        while (it.hasNext()) {
-            Tornado t = it.next();
-            t.age++;
-            t.pos = t.pos.add(t.velocity);
-            boolean last = t.age >= TORNADO_TICKS;
-            AABB box = new AABB(t.pos.x - TORNADO_RADIUS, t.pos.y - 1.5, t.pos.z - TORNADO_RADIUS,
-                    t.pos.x + TORNADO_RADIUS, t.pos.y + TORNADO_HEIGHT, t.pos.z + TORNADO_RADIUS);
-            for (LivingEntity e : t.level.getEntitiesOfClass(LivingEntity.class, box,
-                    e -> e.isAlive() && !e.isSpectator() && !e.getUUID().equals(t.owner))) {
-                Vec3 rel = new Vec3(e.getX() - t.pos.x, 0, e.getZ() - t.pos.z);
-                double d = rel.length();
-                if (d > TORNADO_RADIUS) continue;
-                Vec3 radial = d > 0.05 ? rel.scale(1 / d) : new Vec3(1, 0, 0);
-                Vec3 tangent = new Vec3(-radial.z, 0, radial.x);
-                if (last) {
-                    // fling: out of the funnel, spinning off sideways
-                    Vec3 fling = radial.scale(1.2).add(tangent.scale(0.5));
-                    e.setDeltaMovement(fling.x, 0.55, fling.z);
-                } else {
-                    double height = e.getY() - t.pos.y;
-                    double vy = clamp((TORNADO_LIFT - height) * 0.25, -0.15, 0.4);
-                    double inward = clamp((d - 1.0) * 0.25, -0.1, 0.3);   // hold them on a ~1 block circle
-                    Vec3 h = tangent.scale(0.45).subtract(radial.scale(inward)).add(t.velocity);
-                    e.setDeltaMovement(h.x, vy, h.z);
-                    e.resetFallDistance();
-                }
-                e.hurtMarked = true;
+    private static void tickTornadoes(MinecraftServer server) {
+        for (Tornado t : List.copyOf(TORNADOES.values())) {
+            ServerPlayer owner = server.getPlayerList().getPlayer(t.owner);
+            if (owner == null || !canBend(owner) || owner.level() != t.level) {
+                endTornado(t, owner);
+                continue;
             }
-            if (t.age % 20 == 0 && !last) {
+            State s = state(owner);
+            t.age++;
+            if (t.age % TORNADO_DRAIN_EVERY == 0 && --s.stamina <= 0) {
+                s.stamina = 0;
+                s.exhaustedUntil = t.level.getGameTime() + EXHAUSTED_TICKS;
+                Vec3 c = shieldCenter(owner);
+                t.level.playSound(null, c.x, c.y, c.z, SoundEvents.BREEZE_DEATH, SoundSource.PLAYERS, 0.5f, 1.6f);
+                FxPayload.send(t.level, FxPayload.Kind.AIR_EXHAUSTED, c, Vec3.ZERO);
+                endTornado(t, owner);
+                continue;
+            }
+
+            // follow the bender's gaze: steer smoothly towards the target, slow down when close
+            Vec3 target = tornadoTarget(owner);
+            Vec3 to = new Vec3(target.x - t.pos.x, 0, target.z - t.pos.z);
+            double dist = to.length();
+            Vec3 desired = dist > 1e-3 ? to.scale(Math.min(TORNADO_SPEED, dist * 0.15) / dist) : Vec3.ZERO;
+            t.velocity = t.velocity.scale(0.8).add(desired.scale(0.2));
+            t.pos = onGround(t.level, owner, t.pos.add(t.velocity), 4);
+
+            spin(t, false);
+            if (t.age % 20 == 0) {
                 t.level.playSound(null, t.pos.x, t.pos.y + 1, t.pos.z, SoundEvents.BREEZE_WHIRL, SoundSource.PLAYERS, 0.9f, 0.7f);
             }
-            if (last) it.remove();
+            if (t.age % 10 == 0) {           // the wind tugs at the hands while stirring
+                ServerVr.haptic(owner, InteractionHand.MAIN_HAND, 0.03f);
+                ServerVr.haptic(owner, InteractionHand.OFF_HAND, 0.03f);
+            }
+            if (t.age % TORNADO_FX_EVERY == 0) FxPayload.send(t.level, FxPayload.Kind.TORNADO, t.pos, t.velocity);
+        }
+    }
+
+    /** Lift and spin everything caught in the funnel; {@code fling}: throw them out (the tornado ends). */
+    private static void spin(Tornado t, boolean fling) {
+        AABB box = new AABB(t.pos.x - TORNADO_RADIUS, t.pos.y - 1.5, t.pos.z - TORNADO_RADIUS,
+                t.pos.x + TORNADO_RADIUS, t.pos.y + TORNADO_HEIGHT, t.pos.z + TORNADO_RADIUS);
+        for (LivingEntity e : t.level.getEntitiesOfClass(LivingEntity.class, box,
+                e -> e.isAlive() && !e.isSpectator() && !e.getUUID().equals(t.owner))) {
+            Vec3 rel = new Vec3(e.getX() - t.pos.x, 0, e.getZ() - t.pos.z);
+            double d = rel.length();
+            if (d > TORNADO_RADIUS) continue;
+            Vec3 radial = d > 0.05 ? rel.scale(1 / d) : new Vec3(1, 0, 0);
+            Vec3 tangent = new Vec3(-radial.z, 0, radial.x);
+            if (fling) {
+                // out of the funnel, spinning off sideways
+                Vec3 out = radial.scale(1.2).add(tangent.scale(0.5));
+                e.setDeltaMovement(out.x, 0.55, out.z);
+            } else {
+                double height = e.getY() - t.pos.y;
+                double vy = clamp((TORNADO_LIFT - height) * 0.25, -0.15, 0.4);
+                double inward = clamp((d - 1.0) * 0.25, -0.1, 0.3);   // hold them on a ~1 block circle
+                Vec3 h = tangent.scale(0.45).subtract(radial.scale(inward)).add(t.velocity);
+                e.setDeltaMovement(h.x, vy, h.z);
+                e.resetFallDistance();
+            }
+            e.hurtMarked = true;
+        }
+    }
+
+    private static void endTornado(Tornado t, @org.jspecify.annotations.Nullable ServerPlayer owner) {
+        TORNADOES.remove(t.owner);
+        spin(t, true);
+        t.level.playSound(null, t.pos.x, t.pos.y + 1, t.pos.z, SoundEvents.BREEZE_SHOOT, SoundSource.PLAYERS, 0.8f, 0.5f);
+        FxPayload.send(t.level, FxPayload.Kind.TORNADO_END, t.pos, t.velocity);
+        Cooldowns.tryUse(t.owner, "air_tornado", t.level.getGameTime(), TORNADO_COOLDOWN);
+        if (owner != null) {
+            State s = STATES.get(t.owner);
+            if (s != null) sync(owner, s);
         }
     }
 
@@ -381,11 +467,15 @@ public final class AirBending {
     private static void sync(ServerPlayer player, State s) {
         byte flags = 0;
         if (s.shield) flags |= SHIELD;
+        if (TORNADOES.containsKey(player.getUUID())) flags |= TORNADO;
         if (flags == 0) player.removeAttached(BendingAttachments.AIR_STATE);
         else player.setAttached(BendingAttachments.AIR_STATE, flags);
     }
 
-    public static void clear(UUID player) { STATES.remove(player); }
+    public static void clear(UUID player) {
+        STATES.remove(player);
+        TORNADOES.remove(player);
+    }
 
     public static void clearAll() {
         STATES.clear();
@@ -396,6 +486,12 @@ public final class AirBending {
     public static int stamina(Player player) { State s = STATES.get(player.getUUID()); return s == null ? SHIELD_MAX_STAMINA : s.stamina; }
 
     public static int activeTornadoes() { return TORNADOES.size(); }
+
+    /** For tests: where the player's tornado is, or null. */
+    public static @org.jspecify.annotations.Nullable Vec3 tornadoPosition(Player player) {
+        Tornado t = TORNADOES.get(player.getUUID());
+        return t == null ? null : t.pos;
+    }
 
     private static double clamp(double v, double min, double max) { return Math.max(min, Math.min(max, v)); }
 

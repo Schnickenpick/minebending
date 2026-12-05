@@ -2,6 +2,8 @@ package dev.minebending.client.vr;
 
 import dev.minebending.Minebending;
 import dev.minebending.client.ClientBending;
+import dev.minebending.client.ClientGlider;
+import dev.minebending.gesture.GliderGestureRecognizer;
 import dev.minebending.earth.EarthBending;
 import dev.minebending.client.fx.AirFx;
 import dev.minebending.client.fx.FireFx;
@@ -41,6 +43,7 @@ public final class VrBending {
     private static final LightningGestureRecognizer LIGHTNING = new LightningGestureRecognizer();
     private static final AirGestureRecognizer AIR = new AirGestureRecognizer();
     private static final WaterGestureRecognizer WATER = new WaterGestureRecognizer();
+    private static final GliderGestureRecognizer GLIDER = new GliderGestureRecognizer();
 
     private VrBending() {}
 
@@ -97,10 +100,14 @@ public final class VrBending {
         if (!active || !ClientBending.isAirbender()) stopAir();
         if (!active || !ClientBending.isWaterbender()) stopWater();
         if (!active || !ClientBending.isEarthbender()) RECOGNIZER.reset();
-        if (!active) return;
+        if (!active) {
+            GLIDER.reset();
+            return;
+        }
         VRPose room = api.getPostTickRoomPose();
         VRPose world = api.getPostTickWorldPose();
         if (room == null || world == null) return;
+        tickGlider(mc, api, room, world);
         if (ClientBending.isFirebender()) {
             tickFire(mc, api, room, world);
             return;
@@ -257,8 +264,14 @@ public final class VrBending {
                     ClientBending.send(Action.TORNADO, hand, headPos, worldDir, Vec3.ZERO);
                     api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), 0.1f);
                 }
+                case TORNADO_STOP -> ClientBending.send(Action.TORNADO_STOP, hand, headPos, worldDir, Vec3.ZERO);
             }
             api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.05f);
+        }
+        // stirring up a tornado: the hands feel the wind gathering
+        double stir = AIR.tornadoProgress();
+        if (stir > 0 && !AIR.tornadoActive() && mc.player != null && mc.player.tickCount % 4 == 0) {
+            bothHaptic(api, (float) (0.01 + 0.03 * stir));
         }
         // wisps of air swirl around a gripping hand: air is ready
         if (mc.level != null) {
@@ -292,7 +305,31 @@ public final class VrBending {
         for (AirGestureRecognizer.Event e : AIR.reset()) {
             if (e.type() == AirGestureRecognizer.Type.SHIELD_STOP) {
                 ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+            } else if (e.type() == AirGestureRecognizer.Type.TORNADO_STOP) {
+                ClientBending.send(Action.TORNADO_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
             }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- glider
+    /** Glider gestures (anyone holding the glider staff, any element): spread arms to open, arms in to close. */
+    private static void tickGlider(Minecraft mc, VRClientAPI api, VRPose room, VRPose world) {
+        LocalPlayer p = mc.player;
+        if (p == null) return;
+        boolean holding = dev.minebending.air.Glider.holdsGlider(p);
+        GliderGestureRecognizer.Sample s = new GliderGestureRecognizer.Sample(holding, ClientGlider.airborne(p), p.isFallFlying(),
+                toVec(room.getHand(InteractionHand.MAIN_HAND).getPos()), toVec(room.getHand(InteractionHand.OFF_HAND).getPos()),
+                toVec(room.getHead().getPos()), toVec(room.getHead().getDir()));
+        for (GliderGestureRecognizer.Event e : GLIDER.tick(s)) {
+            switch (e.type()) {
+                case OPEN -> ClientGlider.open(p);
+                case CLOSE -> ClientGlider.close(p);
+                case BOOST -> {
+                    if (!ClientBending.isAirbender()) continue;
+                    ClientGlider.boost(p, world.getHead().getDir());
+                }
+            }
+            bothHaptic(api, 0.05f);
         }
     }
 

@@ -253,41 +253,153 @@ class AirGestureRecognizerTest {
     }
 
     // ---------------------------------------------------------------------------------------------- tornado
+    /** Circle phase of each hand (radians), advanced by {@link #circle}. */
+    private double phaseMain, phaseOff;
+
+    /**
+     * Both hands stir horizontal circles around their own centers in front of the body.
+     *
+     * @param revsPerSecond turning speed; negative = the other way round
+     * @param mirrored      the off hand turns the opposite way (like stirring with both hands outward)
+     */
+    private void circle(int ticks, double radius, double revsPerSecond, boolean mirrored, boolean vertical) {
+        Vec cMain = main.pos.sub(offset(phaseMain, radius, vertical));
+        Vec cOff = off.pos.sub(offset(phaseOff, radius, vertical));
+        double step = 2 * Math.PI * revsPerSecond * DT;
+        for (int i = 0; i < ticks; i++) {
+            phaseMain += step;
+            phaseOff += mirrored ? -step : step;
+            main.pos = cMain.add(offset(phaseMain, radius, vertical));
+            off.pos = cOff.add(offset(phaseOff, radius, vertical));
+            step();
+        }
+    }
+
+    private static Vec offset(double phase, double radius, boolean vertical) {
+        return vertical ? new Vec(Math.cos(phase) * radius, Math.sin(phase) * radius, 0)
+                : new Vec(Math.cos(phase) * radius, 0, Math.sin(phase) * radius);
+    }
+
+    private void handsInFront() {
+        main.pos = new Vec(0.25, 1.3, -0.4);
+        off.pos = new Vec(-0.25, 1.3, -0.4);
+        idle(2);
+    }
+
     @Test
-    void sweepingBothHandsSidewaysIsTornado() {
-        main.pos = new Vec(0.6, 1.3, -0.35);
-        off.pos = new Vec(0.2, 1.3, -0.35);
-        idle(2);
+    void circlingBothHandsSpawnsTornado_stoppingEndsIt() {
+        handsInFront();
         main.grip = off.grip = true;
-        moveBoth(new Vec(-3.5, 0, 0.3), 6);           // big swipe from right to left
-        idle(2);
+        circle(25, 0.3, 1.0, false, false);
         assertEquals(List.of(Type.TORNADO), types());
         assertTrue(events.get(0).direction().z() < -0.9, "tornado goes where you look");
+        assertTrue(rec.tornadoActive());
+        circle(60, 0.3, 1.0, false, false);           // keep stirring: channel goes on
+        assertEquals(List.of(Type.TORNADO), types());
+        idle(12);                                      // stop
+        assertEquals(List.of(Type.TORNADO, Type.TORNADO_STOP), types());
+        assertTrue(!rec.tornadoActive());
     }
 
     @Test
-    void oneHandSweepIsNotTornado() {
+    void tornadoNeedsAboutASecondOfCircling() {
+        handsInFront();
         main.grip = off.grip = true;
-        move(main, new Vec(-3.5, 0, 0), 6);
+        circle(12, 0.3, 1.0, false, false);
         assertEquals(List.of(), types());
+        assertTrue(rec.tornadoProgress() > 0.4 && rec.tornadoProgress() < 1);
+        circle(8, 0.3, 1.0, false, false);
+        assertEquals(List.of(Type.TORNADO), types());
     }
 
     @Test
-    void slowSweepIsNotTornado() {
+    void mirroredAndReversedCirclesWorkToo() {
+        handsInFront();
         main.grip = off.grip = true;
-        moveBoth(new Vec(-1.2, 0, 0), 12);
-        assertEquals(List.of(), types());
+        circle(25, 0.25, -0.8, true, false);
+        assertEquals(List.of(Type.TORNADO), types());
     }
 
     @Test
-    void handsSweepingApartIsNotTornado() {
+    void releasingAGripEndsTornado() {
+        handsInFront();
         main.grip = off.grip = true;
-        for (int i = 0; i < 5; i++) {
-            main.pos = main.pos.add(new Vec(3.5, 0, 0).scale(DT));
-            off.pos = off.pos.add(new Vec(-3.5, 0, 0).scale(DT));
+        circle(25, 0.3, 1.0, false, false);
+        off.grip = false;
+        step();
+        assertEquals(List.of(Type.TORNADO, Type.TORNADO_STOP), types());
+    }
+
+    @Test
+    void shortPauseKeepsTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        circle(25, 0.3, 1.0, false, false);
+        idle(5);                                       // a hiccup
+        circle(20, 0.3, 1.0, false, false);
+        assertEquals(List.of(Type.TORNADO), types());
+    }
+
+    @Test
+    void oneHandCirclingIsNotTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        Vec c = main.pos.sub(new Vec(0.3, 0, 0));
+        for (int i = 1; i <= 40; i++) {
+            double a = 2 * Math.PI * i * DT;
+            main.pos = c.add(new Vec(Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3));
             step();
         }
         assertEquals(0, count(Type.TORNADO));
+    }
+
+    @Test
+    void circlingWithoutGripsDoesNothing() {
+        handsInFront();
+        circle(40, 0.3, 1.0, false, false);
+        assertEquals(List.of(), types());
+    }
+
+    @Test
+    void verticalCirclesAreNotTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        circle(40, 0.3, 1.0, false, true);
+        assertEquals(0, count(Type.TORNADO));
+    }
+
+    @Test
+    void sideToSideSweepsAreNotTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        for (int i = 0; i < 4; i++) {
+            moveBoth(new Vec(-2.5, 0, 0), 6);         // straight sweeps with sharp reversals: no smooth turning
+            moveBoth(new Vec(2.5, 0, 0), 6);
+        }
+        assertEquals(0, count(Type.TORNADO));
+    }
+
+    @Test
+    void bigFastCirclesDontShootBlasts() {
+        handsInFront();
+        main.grip = off.grip = true;
+        phaseMain = phaseOff = Math.PI;               // start moving forward (-z), the worst case for a blast
+        circle(40, 0.4, 1.2, false, false);           // ~3 m/s hand speed
+        assertEquals(0, count(Type.BLAST));
+        assertEquals(1, count(Type.TORNADO));
+    }
+
+    @Test
+    void noShieldOrBlastWhileChannellingTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        circle(25, 0.3, 1.0, false, false);
+        main.pos = new Vec(0.65, 1.4, -0.15);
+        off.pos = new Vec(-0.65, 1.4, -0.15);
+        step();
+        for (int i = 0; i < 4; i++) step();            // arms spread and still: would be a shield, but tornado ends first
+        assertTrue(count(Type.SHIELD_START) == 0);
+        assertEquals(0, count(Type.BLAST));
     }
 
     @Test
@@ -298,12 +410,21 @@ class AirGestureRecognizerTest {
     }
 
     @Test
-    void sweepWhileShieldingStopsShieldAndCastsTornado() {
+    void circlingWhileShieldingStopsShieldAndCastsTornado() {
         spreadArms();
         main.grip = off.grip = true;
         idle(7);
-        moveBoth(new Vec(-3.5, 0, 0), 4);
+        circle(25, 0.3, 1.0, false, false);
         assertEquals(List.of(Type.SHIELD_START, Type.SHIELD_STOP, Type.TORNADO), types());
+    }
+
+    @Test
+    void resetStopsTornado() {
+        handsInFront();
+        main.grip = off.grip = true;
+        circle(25, 0.3, 1.0, false, false);
+        List<Event> stops = rec.reset();
+        assertEquals(List.of(Type.TORNADO_STOP), stops.stream().map(Event::type).toList());
     }
 
     @Test

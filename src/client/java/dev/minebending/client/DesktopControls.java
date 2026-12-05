@@ -19,8 +19,8 @@ import org.lwjgl.glfw.GLFW;
  *        Earth           Fire                          Air                Water
  *   R    lift / throw    fire blast                    air blast          draw water / throw it
  *   X    drop            flamethrower (hold)           air shield (hold)  water shield (hold)
- *   V    pillar          fire jets (hold, mouse steer) air jump           freeze
- *   G    wall            fire nova                     tornado            wave
+ *   V    pillar          fire jets (hold, mouse steer) air jump (gliding: boost)  freeze
+ *   G    wall            fire nova                     tornado (hold, look steers) wave
  * </pre>
  */
 public final class DesktopControls {
@@ -46,7 +46,7 @@ public final class DesktopControls {
     private static final double DESKTOP_THROW_SPEED = 7.0;
 
     private static boolean flameSent, jetsSent;
-    private static boolean shieldSent, waterShieldSent;
+    private static boolean shieldSent, waterShieldSent, tornadoSent;
 
     private DesktopControls() {}
 
@@ -144,8 +144,13 @@ public final class DesktopControls {
             Vec3 target = eye.add(look.scale(20));
             ClientBending.send(Action.AIR_BLAST, InteractionHand.MAIN_HAND, from, target.subtract(from).normalize(), Vec3.ZERO);
         }
-        while (MOVE_3.consumeClick()) ClientBending.send(Action.AIR_JUMP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
-        while (MOVE_4.consumeClick()) ClientBending.send(Action.TORNADO, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        LocalPlayer p = Minecraft.getInstance().player;
+        while (MOVE_3.consumeClick()) {
+            // on the glider, V is a gust boost instead of a jump
+            if (p != null && dev.minebending.air.Glider.isGliding(p)) ClientGlider.boost(p, look);
+            else ClientBending.send(Action.AIR_JUMP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        }
+        while (MOVE_4.consumeClick()) { }
         while (MOVE_2.consumeClick()) { }
 
         boolean shield = MOVE_2.isDown();
@@ -153,11 +158,18 @@ public final class DesktopControls {
             ClientBending.send(shield ? Action.SHIELD_START : Action.SHIELD_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
             shieldSent = shield;
         }
+        // tornado: hold G to channel, it follows where you look; release to let it go
+        boolean tornado = MOVE_4.isDown();
+        if (tornado != tornadoSent) {
+            ClientBending.send(tornado ? Action.TORNADO : Action.TORNADO_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+            tornadoSent = tornado;
+        }
     }
 
     private static void stopAir() {
         if (shieldSent) ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
-        shieldSent = false;
+        if (tornadoSent) ClientBending.send(Action.TORNADO_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        shieldSent = tornadoSent = false;
     }
 
     private static void water(Vec3 eye, Vec3 look) {

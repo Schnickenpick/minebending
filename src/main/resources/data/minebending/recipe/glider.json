@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "O": "minecraft:orange_wool",
+    "R": "minecraft:red_wool",
+    "P": "minecraft:phantom_membrane",
+    "|": "minecraft:stick"
+  },
+  "pattern": [
+    "OPO",
+    "R|R",
+    " | "
+  ],
+  "result": {
+    "id": "minebending:glider"
+  }
+}
