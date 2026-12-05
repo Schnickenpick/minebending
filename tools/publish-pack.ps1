@@ -27,6 +27,16 @@ try {
     $stamp = Get-Date -Format "yyyy-MM-dd HH:mm"
     git commit -m "Publish Minebending $Version ($stamp)"
     if ($LASTEXITCODE -ne 0) { throw "git commit failed" }
+    # Privacy guard: never publish a real email or the Windows user path.
+    $noreply = '@users.noreply.github.com'
+    $idents = git log --format='%ae%n%ce' '@{u}..HEAD' 2>$null
+    if ($LASTEXITCODE -ne 0) { $idents = git log --format='%ae%n%ce' }
+    $leaks = $idents | Where-Object { $_ -and -not $_.EndsWith($noreply) } | Sort-Object -Unique
+    if ($leaks) { throw "Refusing to push: commits use a non-noreply email ($($leaks -join ', ')). Fix with: git config user.email <id>+<login>$noreply and amend." }
+    $userPath = [regex]::Escape($env:USERPROFILE)
+    $hits = git grep -l -I -i -E ($userPath -replace '\\','[\/]') -- . 2>$null
+    if ($hits) { throw "Refusing to push: these files contain your Windows user path: $($hits -join ', ')" }
+
     git push
     if ($LASTEXITCODE -ne 0) { throw "git push failed" }
     Write-Host "Published. The main PC gets it on the next game launch (GitHub may take up to ~5 min to serve it)."
