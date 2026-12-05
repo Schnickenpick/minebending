@@ -23,7 +23,7 @@ public final class FireGestureRecognizer {
 
     public enum Hand { MAIN, OFF }
 
-    /** @param direction BLAST: the fist's pointing direction when the punch registered */
+    /** @param direction BLAST: direction of the punch motion (room space; VrBending rotates it into the world) */
     public record Event(Type type, Hand hand, Vec direction) {}
 
     /**
@@ -60,6 +60,7 @@ public final class FireGestureRecognizer {
         Vec prevPos;
         boolean prevGrip;
         int fastTicks;
+        Vec punchVel = Vec.ZERO;      // summed motion of the current punch (its direction aims the blast)
         boolean armed = true;
         int stillExtendedTicks;
         // downward stroke tracking for the nova
@@ -125,10 +126,17 @@ public final class FireGestureRecognizer {
         double speed = v.length();
         if (speed < settings.rearmSpeed) h.armed = true;
         boolean aligned = speed > 1e-6 && dot(v, s.dir()) / speed >= settings.punchAlignment;
-        if (s.gripHeld() && h.armed && speed >= settings.punchSpeed && aligned) h.fastTicks++;
-        else h.fastTicks = 0;
+        if (s.gripHeld() && h.armed && speed >= settings.punchSpeed && aligned) {
+            h.fastTicks++;
+            h.punchVel = h.punchVel.add(v);
+        } else {
+            h.fastTicks = 0;
+            h.punchVel = Vec.ZERO;
+        }
         if (h.fastTicks >= settings.punchTicks && !jets && flameHand != hand) {
-            out.add(new Event(Type.BLAST, hand, s.dir().normalized()));
+            // aim along the punch itself: a fist makes the controller point upwards, the motion doesn't
+            out.add(new Event(Type.BLAST, hand, h.punchVel.normalized()));
+            h.punchVel = Vec.ZERO;
             h.armed = false;
             h.fastTicks = 0;
         }

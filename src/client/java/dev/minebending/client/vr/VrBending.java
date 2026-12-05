@@ -145,7 +145,7 @@ public final class VrBending {
             InteractionHand hand = e.hand() == FireGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
             VRBodyPartData h = world.getHand(hand);
             switch (e.type()) {
-                case BLAST -> ClientBending.send(Action.FIRE_BLAST, hand, h.getPos(), h.getDir(), Vec3.ZERO);
+                case BLAST -> ClientBending.send(Action.FIRE_BLAST, hand, h.getPos(), roomToWorld(room, world, toVec3(e.direction())), Vec3.ZERO);
                 case FLAME_START -> ClientBending.send(Action.FLAME_START, hand, h.getPos(), h.getDir(), Vec3.ZERO);
                 case FLAME_STOP -> ClientBending.send(Action.FLAME_STOP, hand, h.getPos(), h.getDir(), Vec3.ZERO);
                 case JETS_START -> ClientBending.send(Action.JETS_START, hand, h.getPos(), h.getDir(), Vec3.ZERO);
