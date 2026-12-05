@@ -34,6 +34,8 @@ New-Item -ItemType Directory -Force $ToolDir | Out-Null
 function Write-Step($msg) { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }
 function Write-Warn($msg) { Write-Host $msg -ForegroundColor Yellow }
 
+Write-Host "Minebending updater 2026-12-05c"
+
 # =============================================================================================================
 # Mode selection
 # =============================================================================================================
@@ -58,7 +60,16 @@ function Get-CurseForgeExe {
       "$env:ProgramFiles\CurseForge Windows\CurseForge.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 }
 
-function Test-CurseForgeInstalled { return [bool](Get-CurseForgeExe) -or [bool](Get-CurseForgeInstancesDir) }
+function Test-CurseForgeInstalled {
+    if (Get-CurseForgeExe) { return $true }
+    if (Get-CurseForgeInstancesDir) { return $true }
+    if (Get-Process -Name "CurseForge*" -ErrorAction SilentlyContinue) { return $true }
+    $keys = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*",
+            "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+    $hit = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*CurseForge*" }
+    return [bool]$hit
+}
 
 function Get-LauncherExe {
     if ($env:MB_TEST_NO_LAUNCHER) { return $null }     # tests: pretend it isn't installed
@@ -116,13 +127,15 @@ function Request-CurseForgeInstance {
 
 $mode = $env:MB_MODE
 if (-not $mode -and (Test-Path $ModeFile)) { $mode = (Get-Content $ModeFile -Raw).Trim() }
-# A remembered launcher mode makes no sense if there is no launcher but CurseForge is installed: ask again
-if (-not $env:MB_MODE -and $mode -eq "launcher" -and -not (Get-LauncherExe) -and (Test-CurseForgeInstalled)) { $mode = $null }
+# A remembered launcher mode makes no sense if there is no launcher: decide again
+$launcherAvailable = [bool](Get-LauncherExe)
+if (-not $env:MB_MODE -and $mode -eq "launcher" -and -not $launcherAvailable) { $mode = $null }
 $cfInstance = $null
 $userChoseLauncher = $false
 if (-not $mode -or $mode -eq "curseforge") {
     $cfInstance = Find-CurseForgeInstance
-    if (-not $cfInstance -and ($mode -eq "curseforge" -or (Test-CurseForgeInstalled))) {
+    # no profile found: ask, unless the normal launcher is the obvious fallback (no CurseForge at all)
+    if (-not $cfInstance -and ($mode -eq "curseforge" -or (Test-CurseForgeInstalled) -or -not $launcherAvailable)) {
         if ($Interactive) {
             $cfInstance = Request-CurseForgeInstance
             $userChoseLauncher = -not $cfInstance
@@ -133,7 +146,7 @@ if (-not $mode -or $mode -eq "curseforge") {
 }
 if (-not $env:MB_MODE) {
     # only remember launcher mode when it was a real choice (typed L, or CurseForge isn't installed at all)
-    if ($mode -eq "curseforge" -or $userChoseLauncher -or -not (Test-CurseForgeInstalled)) {
+    if ($mode -eq "curseforge" -or $userChoseLauncher -or ($launcherAvailable -and -not (Test-CurseForgeInstalled))) {
         [IO.File]::WriteAllText($ModeFile, $mode, $Utf8NoBom)
     }
     if ($cfInstance) { [IO.File]::WriteAllText($CfFile, $cfInstance, $Utf8NoBom) }
