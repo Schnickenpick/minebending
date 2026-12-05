@@ -1,11 +1,14 @@
-# Minebending: update + play with the official Minecraft Launcher (no Prism, no extra login).
-# Started by Minebending.bat, which always fetches the newest copy of this script from GitHub first.
+# Minebending: update + play. Started by Minebending.bat, which always fetches the newest copy of this script first.
 #
-#  1. first run: adds a "Minebending VR" profile (Fabric 26.2, own game folder) to the Minecraft Launcher
-#  2. every run: syncs mods from the pack on GitHub (packwiz-installer)
-#  3. opens the Minecraft Launcher, the profile is preselected -> click Play
+# Two modes (picked automatically, remembered in %APPDATA%\.minebending\mode.txt):
+#  - CurseForge: you create a custom profile "Minebending VR" (Minecraft 26.2, Fabric) in the CurseForge app once.
+#    Every run syncs the mods into that profile's folder and opens CurseForge -> click Play.
+#  - Minecraft Launcher: adds a "Minebending VR" profile (Fabric 26.2, folder %APPDATA%\.minebending) to the official
+#    launcher, syncs the mods there and opens the launcher -> click Play.
+# Mods come from the packwiz pack on GitHub (packwiz-installer: downloads only what changed, removes what was dropped).
 #
-# Test/override env vars: MB_MC_DIR (.minecraft folder), MB_GAME_DIR (Minebending game folder), MB_NO_LAUNCH=1
+# Test/override env vars: MB_MODE (curseforge|launcher), MB_CF_INSTANCE (CurseForge profile folder),
+# MB_MC_DIR (.minecraft folder), MB_GAME_DIR (launcher-mode game folder), MB_NO_LAUNCH=1 (no prompts, don't open apps)
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"   # Invoke-WebRequest is very slow with the progress bar on PS 5.1
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -19,84 +22,178 @@ $JvmArgs       = "-Xms4G -Xmx4G -XX:+UseZGC -XX:+AlwaysPreTouch -XX:+DisableExpl
 $BootstrapUrl  = "https://github.com/packwiz/packwiz-installer-bootstrap/releases/download/v0.0.3/packwiz-installer-bootstrap.jar"
 $JreUrl        = "https://api.adoptium.net/v3/binary/latest/25/ga/windows/x64/jre/hotspot/normal/eclipse"
 
-$McDir   = if ($env:MB_MC_DIR)   { $env:MB_MC_DIR }   else { Join-Path $env:APPDATA ".minecraft" }
-$GameDir = if ($env:MB_GAME_DIR) { $env:MB_GAME_DIR } else { Join-Path $env:APPDATA ".minebending" }
+$Interactive = -not $env:MB_NO_LAUNCH
+$ToolDir   = Join-Path $env:APPDATA ".minebending-tools"   # updater Java, bootstrap jar, remembered settings
+$McDir     = if ($env:MB_MC_DIR)   { $env:MB_MC_DIR }   else { Join-Path $env:APPDATA ".minecraft" }
+$LauncherGameDir = if ($env:MB_GAME_DIR) { $env:MB_GAME_DIR } else { Join-Path $env:APPDATA ".minebending" }
+$ModeFile  = Join-Path $ToolDir "mode.txt"
+$CfFile    = Join-Path $ToolDir "curseforge-instance.txt"
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
+New-Item -ItemType Directory -Force $ToolDir | Out-Null
 
 function Write-Step($msg) { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }
+function Write-Warn($msg) { Write-Host $msg -ForegroundColor Yellow }
 
-# --- 0. the launcher must be closed while we edit its profile file ------------------------------------------
-function Test-LauncherRunning {
-    [bool](Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(MinecraftLauncher|Minecraft)$' })
+# =============================================================================================================
+# Mode selection
+# =============================================================================================================
+function Get-CurseForgeInstancesDir {
+    $d = Join-Path $env:USERPROFILE "curseforge\minecraft\Instances"
+    if (Test-Path $d) { return $d } else { return $null }
 }
-if (-not $env:MB_NO_LAUNCH) {
-    while (Test-LauncherRunning) {
-        Write-Host "Please close the Minecraft Launcher (and Minecraft), then press Enter." -ForegroundColor Yellow
-        [void](Read-Host)
+
+function Find-CurseForgeInstance {
+    if ($env:MB_CF_INSTANCE) { return $env:MB_CF_INSTANCE }
+    if (Test-Path $CfFile) {
+        $saved = (Get-Content $CfFile -Raw).Trim()
+        if ($saved -and (Test-Path $saved)) { return $saved }
+    }
+    $dir = Get-CurseForgeInstancesDir
+    if ($dir) {
+        $hits = @(Get-ChildItem $dir -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "Minebending*" })
+        # prefer a profile that is on the right Minecraft version
+        $right = $hits | Where-Object { (Get-CurseForgeVersion $_.FullName) -eq $McVersion } | Select-Object -First 1
+        if ($right) { return $right.FullName }
+        if ($hits) { return $hits[0].FullName }
+    }
+    return $null
+}
+
+function Get-CurseForgeVersion($instanceDir) {
+    $f = Join-Path $instanceDir "minecraftinstance.json"
+    if (-not (Test-Path $f)) { return $null }
+    try { return ([IO.File]::ReadAllText($f) | ConvertFrom-Json).gameVersion } catch { return $null }
+}
+
+function Request-CurseForgeInstance {
+    # Asks the user to create the profile in CurseForge (or paste its folder). Returns the folder or $null.
+    while ($true) {
+        Write-Host ""
+        Write-Warn "One-time setup in the CurseForge app:"
+        Write-Host "  1. Minecraft > Create Custom Profile (top right)"
+        Write-Host "  2. Name: $ProfileName   Game version: $McVersion   Modloader: Fabric (newest)   > Create"
+        Write-Host "  3. Come back here and press Enter."
+        Write-Host ""
+        Write-Host "If your CurseForge profiles are in a different folder: paste the profile's folder path"
+        Write-Host "(CurseForge > profile > ... > Open Folder, copy the path from the address bar) and press Enter."
+        Write-Host "Type L and Enter to use the normal Minecraft Launcher instead."
+        $answer = (Read-Host "Enter / path / L").Trim().Trim('"')
+        if ($answer -ieq "L") { return $null }
+        if ($answer) {
+            if (Test-Path $answer) { return (Resolve-Path $answer).Path }
+            Write-Warn "That folder doesn't exist: $answer"; continue
+        }
+        $found = Find-CurseForgeInstance
+        if ($found) { return $found }
+        Write-Warn "Couldn't find a CurseForge profile named '$ProfileName' yet."
     }
 }
 
-New-Item -ItemType Directory -Force $GameDir | Out-Null
-
-# --- 1. Fabric version + launcher profile --------------------------------------------------------------------
-Write-Step "Checking Fabric $LoaderVersion for Minecraft $McVersion"
-$versionJson = Invoke-RestMethod "https://meta.fabricmc.net/v2/versions/loader/$McVersion/$LoaderVersion/profile/json"
-$versionId = $versionJson.id
-$versionDir = Join-Path $McDir "versions\$versionId"
-$versionFile = Join-Path $versionDir "$versionId.json"
-if (-not (Test-Path $versionFile)) {
-    New-Item -ItemType Directory -Force $versionDir | Out-Null
-    [IO.File]::WriteAllText($versionFile, ($versionJson | ConvertTo-Json -Depth 100), $Utf8NoBom)
-    # The launcher expects a jar next to the json; like the Fabric installer, an empty one is enough.
-    [IO.File]::WriteAllBytes((Join-Path $versionDir "$versionId.jar"), [byte[]](0x50,0x4B,0x05,0x06 + (,0 * 18)))
-    Write-Host "Installed $versionId"
-} else { Write-Host "$versionId already installed" }
-
-Write-Step "Setting up the '$ProfileName' profile in the Minecraft Launcher"
-$profileFiles = @("launcher_profiles.json", "launcher_profiles_microsoft_store.json") |
-    ForEach-Object { Join-Path $McDir $_ } | Where-Object { Test-Path $_ }
-if (-not $profileFiles) {
-    $new = Join-Path $McDir "launcher_profiles.json"
-    New-Item -ItemType Directory -Force $McDir | Out-Null
-    [IO.File]::WriteAllText($new, '{ "profiles": {}, "settings": {}, "version": 3 }', $Utf8NoBom)
-    $profileFiles = @($new)
-}
-$now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
-foreach ($pf in $profileFiles) {
-    $backup = "$pf.minebending-backup"
-    if (-not (Test-Path $backup)) { Copy-Item $pf $backup }
-    $data = [IO.File]::ReadAllText($pf) | ConvertFrom-Json
-    if (-not $data.profiles) { $data | Add-Member -NotePropertyName profiles -NotePropertyValue ([pscustomobject]@{}) -Force }
-    $existing = $data.profiles.$ProfileKey
-    $profile = [ordered]@{
-        created       = if ($existing -and $existing.created) { $existing.created } else { $now }
-        icon          = "Diamond_Block"
-        lastUsed      = $now                 # newest lastUsed = preselected in the launcher
-        lastVersionId = $versionId
-        name          = $ProfileName
-        type          = "custom"
-        gameDir       = $GameDir
-        javaArgs      = $JvmArgs
+$mode = $env:MB_MODE
+if (-not $mode -and (Test-Path $ModeFile)) { $mode = (Get-Content $ModeFile -Raw).Trim() }
+$cfInstance = $null
+if (-not $mode -or $mode -eq "curseforge") {
+    $cfInstance = Find-CurseForgeInstance
+    if (-not $cfInstance -and ($mode -eq "curseforge" -or (Get-CurseForgeInstancesDir))) {
+        if ($Interactive) { $cfInstance = Request-CurseForgeInstance }
+        elseif ($mode -eq "curseforge") { throw "CurseForge mode but no profile found (set MB_CF_INSTANCE)" }
     }
-    $data.profiles | Add-Member -NotePropertyName $ProfileKey -NotePropertyValue ([pscustomobject]$profile) -Force
-    [IO.File]::WriteAllText($pf, ($data | ConvertTo-Json -Depth 100), $Utf8NoBom)
-    Write-Host "Profile written to $(Split-Path $pf -Leaf)"
+    $mode = if ($cfInstance) { "curseforge" } else { "launcher" }
+}
+if (-not $env:MB_MODE) {
+    [IO.File]::WriteAllText($ModeFile, $mode, $Utf8NoBom)
+    if ($cfInstance) { [IO.File]::WriteAllText($CfFile, $cfInstance, $Utf8NoBom) }
 }
 
-# --- 2. Java for the mod updater -----------------------------------------------------------------------------
+# =============================================================================================================
+# Launcher mode: Fabric version + profile in the official Minecraft Launcher
+# =============================================================================================================
+function Install-LauncherProfile {
+    if ($Interactive) {
+        while (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(MinecraftLauncher|Minecraft)$' }) {
+            Write-Warn "Please close the Minecraft Launcher (and Minecraft), then press Enter."
+            [void](Read-Host)
+        }
+    }
+    Write-Step "Checking Fabric $LoaderVersion for Minecraft $McVersion"
+    $versionJson = Invoke-RestMethod "https://meta.fabricmc.net/v2/versions/loader/$McVersion/$LoaderVersion/profile/json"
+    $versionId = $versionJson.id
+    $versionDir = Join-Path $McDir "versions\$versionId"
+    $versionFile = Join-Path $versionDir "$versionId.json"
+    if (-not (Test-Path $versionFile)) {
+        New-Item -ItemType Directory -Force $versionDir | Out-Null
+        [IO.File]::WriteAllText($versionFile, ($versionJson | ConvertTo-Json -Depth 100), $Utf8NoBom)
+        # The launcher expects a jar next to the json; like the Fabric installer, an empty one is enough.
+        [IO.File]::WriteAllBytes((Join-Path $versionDir "$versionId.jar"), [byte[]](0x50,0x4B,0x05,0x06 + (,0 * 18)))
+        Write-Host "Installed $versionId"
+    } else { Write-Host "$versionId already installed" }
+
+    Write-Step "Setting up the '$ProfileName' profile in the Minecraft Launcher"
+    $profileFiles = @("launcher_profiles.json", "launcher_profiles_microsoft_store.json") |
+        ForEach-Object { Join-Path $McDir $_ } | Where-Object { Test-Path $_ }
+    if (-not $profileFiles) {
+        $new = Join-Path $McDir "launcher_profiles.json"
+        New-Item -ItemType Directory -Force $McDir | Out-Null
+        [IO.File]::WriteAllText($new, '{ "profiles": {}, "settings": {}, "version": 3 }', $Utf8NoBom)
+        $profileFiles = @($new)
+    }
+    $now = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ")
+    foreach ($pf in $profileFiles) {
+        $backup = "$pf.minebending-backup"
+        if (-not (Test-Path $backup)) { Copy-Item $pf $backup }
+        $data = [IO.File]::ReadAllText($pf) | ConvertFrom-Json
+        if (-not $data.profiles) { $data | Add-Member -NotePropertyName profiles -NotePropertyValue ([pscustomobject]@{}) -Force }
+        $existing = $data.profiles.$ProfileKey
+        $profile = [ordered]@{
+            created       = if ($existing -and $existing.created) { $existing.created } else { $now }
+            icon          = "Diamond_Block"
+            lastUsed      = $now                 # newest lastUsed = preselected in the launcher
+            lastVersionId = $versionId
+            name          = $ProfileName
+            type          = "custom"
+            gameDir       = $LauncherGameDir
+            javaArgs      = $JvmArgs
+        }
+        $data.profiles | Add-Member -NotePropertyName $ProfileKey -NotePropertyValue ([pscustomobject]$profile) -Force
+        [IO.File]::WriteAllText($pf, ($data | ConvertTo-Json -Depth 100), $Utf8NoBom)
+        Write-Host "Profile written to $(Split-Path $pf -Leaf)"
+    }
+}
+
+if ($mode -eq "curseforge") {
+    $GameDir = $cfInstance
+    Write-Step "Using CurseForge profile: $GameDir"
+    $cfVersion = Get-CurseForgeVersion $GameDir
+    if ($cfVersion -and $cfVersion -ne $McVersion) {
+        # don't put 26.2 mods into a profile of another version; forget it so the next run looks again
+        Remove-Item $CfFile, $ModeFile -ErrorAction SilentlyContinue
+        Write-Warn "This CurseForge profile is Minecraft $cfVersion, but Minebending needs $McVersion. Nothing was changed."
+        Write-Warn "In CurseForge, create a custom profile '$ProfileName' with Minecraft $McVersion + Fabric, then run this again."
+        exit 1
+    }
+} else {
+    $GameDir = $LauncherGameDir
+    New-Item -ItemType Directory -Force $GameDir | Out-Null
+    Install-LauncherProfile
+}
+
+# =============================================================================================================
+# Java for the mod updater (not for the game; the launcher/CurseForge bring their own)
+# =============================================================================================================
 Write-Step "Looking for Java (only used to download mods)"
 $java = $null
-$localJre = Join-Path $GameDir "updater-jre\bin\java.exe"
+$localJre = Join-Path $ToolDir "updater-jre\bin\java.exe"
 if (Test-Path $localJre) { $java = $localJre }
 if (-not $java) {
     $cmd = Get-Command java.exe -ErrorAction SilentlyContinue
     if ($cmd) { $java = $cmd.Source }
 }
 if (-not $java) {
-    # Java the Minecraft Launcher downloaded for itself (classic launcher and Xbox app launcher locations)
+    # Java that the Minecraft Launcher / CurseForge downloaded for themselves
     $roots = @(
         (Join-Path $McDir "runtime"),
-        (Join-Path $env:LOCALAPPDATA "Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime")
+        (Join-Path $env:LOCALAPPDATA "Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime"),
+        (Join-Path $env:USERPROFILE "curseforge\minecraft\Install\runtime")
     ) | Where-Object { Test-Path $_ }
     foreach ($r in $roots) {
         $found = Get-ChildItem $r -Recurse -Filter java.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -105,43 +202,60 @@ if (-not $java) {
 }
 if (-not $java) {
     Write-Host "No Java found, downloading a small private copy (once, ~50 MB)..."
-    $zip = Join-Path $GameDir "updater-jre.zip"
-    $tmp = Join-Path $GameDir "updater-jre-tmp"
+    $zip = Join-Path $ToolDir "updater-jre.zip"
+    $tmp = Join-Path $ToolDir "updater-jre-tmp"
     Invoke-WebRequest $JreUrl -OutFile $zip -UseBasicParsing
     if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
     Expand-Archive $zip -DestinationPath $tmp
     $inner = Get-ChildItem $tmp -Directory | Select-Object -First 1
-    Move-Item $inner.FullName (Join-Path $GameDir "updater-jre")
+    Move-Item $inner.FullName (Join-Path $ToolDir "updater-jre")
     Remove-Item $zip, $tmp -Recurse -Force
     $java = $localJre
 }
 Write-Host "Using $java"
 
-# --- 3. sync mods ---------------------------------------------------------------------------------------------
+# =============================================================================================================
+# Sync mods
+# =============================================================================================================
 Write-Step "Updating Minebending and mods"
-$bootstrap = Join-Path $GameDir "packwiz-installer-bootstrap.jar"
+$bootstrap = Join-Path $ToolDir "packwiz-installer-bootstrap.jar"
 if (-not (Test-Path $bootstrap)) { Invoke-WebRequest $BootstrapUrl -OutFile $bootstrap -UseBasicParsing }
 Push-Location $GameDir
 try {
-    & $java -jar $bootstrap -s client $PackUrl
+    & $java -jar $bootstrap -s client --bootstrap-main-jar (Join-Path $ToolDir "packwiz-installer.jar") $PackUrl
     $updateOk = ($LASTEXITCODE -eq 0)
 } finally { Pop-Location }
-if (-not $updateOk) {
-    Write-Host "Mod update failed (no internet?). Starting with the mods from last time." -ForegroundColor Yellow
-}
+if (-not $updateOk) { Write-Warn "Mod update failed (no internet?). Starting with the mods from last time." }
 
-# --- 4. open the launcher -------------------------------------------------------------------------------------
-if ($env:MB_NO_LAUNCH) { Write-Host "MB_NO_LAUNCH set, not opening the launcher."; exit 0 }
-Write-Step "Opening the Minecraft Launcher - '$ProfileName' is selected, just click Play"
-$exes = @(
-    "C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe",
-    "${env:ProgramFiles(x86)}\Minecraft Launcher\MinecraftLauncher.exe",
-    "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe"
-)
-$exe = $exes | Where-Object { Test-Path $_ } | Select-Object -First 1
-if ($exe) { Start-Process $exe }
-else {
-    try { Start-Process "shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft" }
-    catch { Write-Host "Couldn't find the launcher - open the Minecraft Launcher yourself and pick '$ProfileName'." -ForegroundColor Yellow }
+# =============================================================================================================
+# Open the app
+# =============================================================================================================
+if (-not $Interactive) { Write-Host "MB_NO_LAUNCH set, not opening anything."; exit 0 }
+
+if ($mode -eq "curseforge") {
+    Write-Step "Opening CurseForge - pick '$(Split-Path $GameDir -Leaf)' and click Play"
+    $cfExes = @(
+        "$env:LOCALAPPDATA\Programs\CurseForge Windows\CurseForge.exe",
+        "$env:ProgramFiles\CurseForge Windows\CurseForge.exe"
+    )
+    $exe = $cfExes | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($exe) { Start-Process $exe }
+    else {
+        try { Start-Process "curseforge://" }
+        catch { Write-Warn "Couldn't open CurseForge automatically - open it yourself and play '$(Split-Path $GameDir -Leaf)'." }
+    }
+} else {
+    Write-Step "Opening the Minecraft Launcher - '$ProfileName' is selected, just click Play"
+    $exes = @(
+        "C:\XboxGames\Minecraft Launcher\Content\Minecraft.exe",
+        "${env:ProgramFiles(x86)}\Minecraft Launcher\MinecraftLauncher.exe",
+        "$env:ProgramFiles\Minecraft Launcher\MinecraftLauncher.exe"
+    )
+    $exe = $exes | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($exe) { Start-Process $exe }
+    else {
+        try { Start-Process "shell:AppsFolder\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft" }
+        catch { Write-Warn "Couldn't find the launcher - open the Minecraft Launcher yourself and pick '$ProfileName'." }
+    }
 }
 Start-Sleep 3

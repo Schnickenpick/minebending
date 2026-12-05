@@ -1,7 +1,7 @@
 # Gaming PC setup (one time)
 
-Uses the normal **Minecraft Launcher** you already have, so there's no new launcher and no new login. After setup,
-playing the newest Minebending is: double-click `Minebending.bat`, click **Play**.
+Works with the **CurseForge app** you already use (or the normal Minecraft Launcher), so no new launcher and no new
+login. After setup, playing the newest Minebending is: double-click `Minebending.bat`, click **Play**.
 
 ## 1. Install the VR software
 
@@ -13,7 +13,20 @@ playing the newest Minebending is: double-click `Minebending.bat`, click **Play*
    - **Meta Quest Link / Air Link** (free, install the *Meta Quest Link* app on the PC). Works over Wi-Fi (Air Link)
      or a USB-C cable (Link).
 
-## 2. Get Minebending.bat
+## 2. Create the profile in CurseForge
+
+CurseForge > **Minecraft** > **Create Custom Profile** (top right):
+
+- Name: **Minebending VR**
+- Game version: **26.2**
+- Modloader: **Fabric** (newest version)
+
+Click **Create**. Don't add mods to it yourself, the .bat fills it.
+
+Memory: CurseForge > Settings (gear) > **Minecraft** > *Java Settings* > **Allocated Memory**: 4096 MB (3072 MB if the
+PC only has 8 GB RAM).
+
+## 3. Get Minebending.bat
 
 Download it here and put it somewhere handy (e.g. the desktop):
 
@@ -23,22 +36,25 @@ https://github.com/Schnickenpick/minebending/releases/download/launcher/Minebend
 
 Windows may warn because it's a downloaded script: click **More info > Run anyway** (or *Run*) the first time.
 
-## 3. Play
+## 4. Play
 
 1. Connect the Quest (Virtual Desktop or Link/Air Link) so you see the SteamVR home in the headset.
-2. Double-click **Minebending.bat**. It
-   - adds a **Minebending VR** profile to the Minecraft Launcher (first time only; it uses its own folder
-     `%APPDATA%\.minebending`, so your normal worlds, settings and mods are untouched),
-   - downloads the newest Minebending, Vivecraft and performance mods (only what changed),
-   - opens the Minecraft Launcher with **Minebending VR** selected.
-   If the launcher is already open, it asks you to close it first (it can't add the profile while it's running).
-3. Click **Play**. If the launcher warns about mods/a modded version, confirm. The very first start downloads
-   Minecraft 26.2 and its Java, so it takes a bit longer.
-4. The game appears in the headset. In the main menu, the **VR settings** button is where Vivecraft settings live.
+2. Double-click **Minebending.bat**. It finds the *Minebending VR* profile, downloads the newest Minebending,
+   Vivecraft and performance mods into it (only what changed), and opens CurseForge.
+3. In CurseForge, click **Play** on *Minebending VR*. The game appears in the headset. In the main menu, the
+   **VR settings** button is where Vivecraft settings live.
 
-## 4. Make Minecraft use the NVIDIA GPU (important, once)
+Your other CurseForge profiles and normal worlds are not touched. If the .bat can't find the profile (e.g. CurseForge
+keeps profiles in a custom folder), it asks you to paste the profile's folder path once (CurseForge > profile > ...
+> *Open Folder*) and remembers it.
 
-1. Start the game once (step 3), then open **Task Manager**, find **OpenJDK Platform binary** (or *Java*),
+**Without CurseForge:** if CurseForge isn't installed, or you type `L` when the .bat asks for the profile, it uses the
+normal Minecraft Launcher instead: it adds a *Minebending VR* installation there (own folder `%APPDATA%\.minebending`) and opens the
+launcher with it selected.
+
+## 5. Make Minecraft use the NVIDIA GPU (important, once)
+
+1. Start the game once (step 4), then open **Task Manager**, find **OpenJDK Platform binary** (or *Java*),
    right-click > **Open file location**. That `javaw.exe` is what Minecraft runs on.
 2. Windows Settings > System > Display > **Graphics settings** > Browse > pick that `javaw.exe` > Options >
    **High performance** > Save.
@@ -62,21 +78,20 @@ The 1050 Ti is below the usual PC-VR minimum, so start low and raise things that
 Quest 3: it has a higher-resolution screen, so keep the SteamVR render resolution low; you won't need to match the
 native resolution to have a good time.
 
-Memory: the profile gives Minecraft 4 GB. If the PC has only 8 GB total, lower it to 3 GB: Minecraft Launcher >
-Installations > Minebending VR > Edit > More options > JVM arguments, change `-Xms4G -Xmx4G` to `-Xms3G -Xmx3G`.
-(Running `Minebending.bat` resets this to 4 GB, so tell the laptop side to change the default instead if needed.)
-
 ## Troubleshooting
 
 - **Game only on the monitor, not in the headset**: SteamVR must already be running and see the headset before you
-  click Play. Re-check step 4 (High performance GPU).
+  click Play. Re-check step 5 (High performance GPU).
 - **Mod update failed**: no internet, or GitHub is briefly unreachable. The game starts with the mods from last time.
 - **Just pushed an update but it isn't there**: GitHub can take a few minutes to serve the new files. Run the .bat again.
-- **Started from the launcher directly instead of the .bat**: works, you just get no updates that time.
-- **Don't add mods to `%APPDATA%\.minebending\mods` by hand**: they won't be updated with the pack and can clash with
+- **Started from CurseForge directly instead of the .bat**: works, you just get no updates that time.
+- **CurseForge says files are "unknown"/manually added**: normal, the mods come from the pack, not from CurseForge.
+- **Don't add mods to the Minebending VR profile by hand**: they won't be updated with the pack and can clash with
   mods it adds later. Add them to the pack on the laptop instead.
-- **Remove everything**: delete `%APPDATA%\.minebending`, the *Minebending VR* installation in the launcher, and
-  `%APPDATA%\.minecraft\versions\fabric-loader-0.20.1-26.2`.
+- **Switch between CurseForge and launcher mode**: delete `%APPDATA%\.minebending-tools\mode.txt`, run the .bat again.
+- **Remove everything**: delete the *Minebending VR* profile in CurseForge and the folder `%APPDATA%\.minebending-tools`
+  (launcher mode: also `%APPDATA%\.minebending`, the *Minebending VR* installation in the launcher and
+  `%APPDATA%\.minecraft\versions\fabric-loader-0.20.1-26.2`).
 
 ## Alternative: Prism Launcher
 

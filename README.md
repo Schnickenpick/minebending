@@ -20,7 +20,8 @@ laptop: gradlew publishPack  ->  GitHub (pack/ folder)  ->  gaming PC: Minebendi
 
 `pack/` is a [packwiz](https://packwiz.infra.link/) modpack containing Vivecraft, the performance mods and
 `mods/minebending.jar`. On the gaming PC, `Minebending.bat` (release `launcher`) fetches the newest
-`tools/play/minebending-play.ps1`, which adds a *Minebending VR* profile to the official Minecraft Launcher
+`tools/play/minebending-play.ps1`, which syncs the mods into the CurseForge custom profile *Minebending VR* (if
+CurseForge is installed) and opens CurseForge, or otherwise adds a *Minebending VR* profile to the official Minecraft Launcher
 (Fabric 26.2, game folder `%APPDATA%\.minebending`), syncs the mods with packwiz-installer and opens the launcher.
 No Prism and no extra login needed. A Prism instance with the same auto-update (release `instance`) exists as an
 alternative.
