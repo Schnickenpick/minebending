@@ -3,6 +3,7 @@ package dev.minebending.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.minebending.Minebending;
 import dev.minebending.network.BendPayload.Action;
+import dev.minebending.water.WaterOrbEntity;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -15,11 +16,11 @@ import org.lwjgl.glfw.GLFW;
  * Keyboard/mouse bending (non-VR players, and testing on the laptop). Everything aims with the crosshair. The same
  * four keys do different things per element (rebindable in Controls):
  * <pre>
- *        Earth              Fire
- *   R    lift / throw       fire blast
- *   X    drop               flamethrower (hold)
- *   V    pillar             fire jets (hold, steer with the mouse)
- *   G    wall               fire nova
+ *        Earth              Fire                                  Water
+ *   R    lift / throw       fire blast                            draw water / throw it
+ *   X    drop               flamethrower (hold)                   water shield (hold)
+ *   V    pillar             fire jets (hold, steer with the mouse) freeze
+ *   G    wall               fire nova                             wave
  * </pre>
  */
 public final class DesktopControls {
@@ -34,6 +35,7 @@ public final class DesktopControls {
     private static final double DESKTOP_THROW_SPEED = 7.0;
 
     private static boolean flameSent, jetsSent;
+    private static boolean shieldSent;
 
     private DesktopControls() {}
 
@@ -48,14 +50,17 @@ public final class DesktopControls {
         if (p == null || mc.gui.screen() != null) {
             drain();
             stopChannels();
+            stopWater();
             return;
         }
         Vec3 eye = p.getEyePosition();
         Vec3 look = p.getLookAngle();
         if (ClientBending.isEarthbender()) earth(eye, look);
         else if (ClientBending.isFirebender()) fire(p, eye, look);
+        else if (ClientBending.isWaterbender()) water(eye, look);
         else drain();
         if (!ClientBending.isFirebender()) stopChannels();
+        if (!ClientBending.isWaterbender()) stopWater();
     }
 
     private static void earth(Vec3 eye, Vec3 look) {
@@ -99,6 +104,34 @@ public final class DesktopControls {
             Vec3 flat = new Vec3(look.x, 0, look.z);
             ClientBending.applyJetThrust(p, new Vec3(flat.x * 0.8, 1.0, flat.z * 0.8));
         }
+    }
+
+    private static void water(Vec3 eye, Vec3 look) {
+        while (MOVE_1.consumeClick()) {
+            WaterOrbEntity orb = ClientBending.heldOrb(InteractionHand.MAIN_HAND);
+            if (orb != null) {
+                // throw from where the orb floats towards the crosshair point
+                Vec3 from = orb.position().add(0, orb.getBbHeight() / 2, 0);
+                Vec3 dir = eye.add(look.scale(30)).subtract(from).normalize();
+                ClientBending.send(Action.WATER_THROW, InteractionHand.MAIN_HAND, eye, look, dir.scale(DESKTOP_THROW_SPEED));
+            } else {
+                ClientBending.send(Action.WATER_DRAW, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+            }
+        }
+        while (MOVE_3.consumeClick()) ClientBending.send(Action.FREEZE, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        while (MOVE_4.consumeClick()) ClientBending.send(Action.WAVE, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        while (MOVE_2.consumeClick()) { }
+
+        boolean shield = MOVE_2.isDown();        // hold to channel
+        if (shield != shieldSent) {
+            ClientBending.send(shield ? Action.SHIELD_START : Action.SHIELD_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+            shieldSent = shield;
+        }
+    }
+
+    private static void stopWater() {
+        if (shieldSent) ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        shieldSent = false;
     }
 
     /** Make sure no flame/jets keep running when a menu opens or the element changes. */

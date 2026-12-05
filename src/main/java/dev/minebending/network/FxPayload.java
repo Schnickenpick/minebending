@@ -15,7 +15,10 @@ import net.minecraft.world.phys.Vec3;
  * tiny packet becomes hundreds of particles without network or server cost.
  */
 public record FxPayload(Kind kind, Vec3 pos, Vec3 dir) implements CustomPacketPayload {
-    public enum Kind { BURST, STEAM, NOVA, OVERHEAT }
+    public enum Kind {
+        BURST, STEAM, NOVA, OVERHEAT,
+        WATER_SPLASH, WATER_DRAW, WATER_WAVE, WATER_FREEZE  // water
+    }
 
     public static final Type<FxPayload> TYPE = new Type<>(Minebending.id("fx"));
     public static final StreamCodec<FriendlyByteBuf, FxPayload> CODEC = StreamCodec.of(FxPayload::write, FxPayload::read);

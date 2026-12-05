@@ -31,7 +31,7 @@ public enum Element implements StringRepresentable {
     public ChatFormatting color() { return color; }
 
     /** Elements that have moves so far. */
-    public boolean implemented() { return this == EARTH || this == FIRE; }
+    public boolean implemented() { return this == EARTH || this == FIRE || this == WATER; }
 
     public static Element byId(String id) {
         for (Element e : values()) if (e.id.equals(id)) return e;

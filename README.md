@@ -10,10 +10,10 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 | Vivecraft | 26.2-1.3.15 |
 | Java | 25 |
 
-## How to bend (v0.3: earth + fire)
+## How to bend (earth, fire, water)
 
 Pick your element: `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
-`/bending choose earth <players>`). Earth and fire have moves; air and water can be chosen but do nothing yet.
+`/bending choose earth <players>`). Earth, fire and water have moves; air can be chosen but does nothing yet.
 
 ### Earth
 
@@ -52,6 +52,22 @@ Earth blocks: dirt, grass, stone types, sand, gravel, clay, mud, terracotta, san
 stone and similar (`data/minebending/tags/block/earthbendable.json`). Never chests or other block entities, never
 unbreakable blocks, never in spawn protection or where you can't build. Thrown blocks land as blocks again (or drop
 as an item if there's no room), so nothing is lost or duplicated.
+
+### Water
+
+`/bending choose water`. Grip of an empty hand again; water drips from your hand while you hold grip.
+
+| Move | VR | Keyboard |
+|---|---|---|
+| Draw / throw | Hold grip with **one** hand, point at water (also ice, snow, a water cauldron; or anywhere while standing in water or in the rain) and pull up calmly. An orb of water flies to your hand. Punch or swing-and-release to throw it; let go calmly to drop it. Each hand can hold an orb. | R draws, R again throws (at the crosshair) |
+| Water shield | Hold both grips and hold your hands together (e.g. in front of your chest). Swirling water stops fire blasts and arrows, keeps you from burning and pushes mobs back. Standing in water or rain it slowly heals you. Up to 5 s, then a short rest. Move your hands apart or let go to stop. | hold X |
+| Freeze | Hold both grips and slam both hands down. The water around you freezes over (walk on it!), mobs nearby are frozen and caged in ice for a moment. | V |
+| Wave | Hold both grips and push both hands forward together. A wave rolls out in an arc and washes everything away. Much stronger and longer near water; standing in water it carries you along (surf!). | G |
+
+Thrown water knocks back, puts out burning mobs and players, hurts blazes and endermen badly and douses fire blasts
+in mid-air. **No permanent world changes**: drawing never removes water, orbs never place water, and all ice is
+temporary (10 s on water, 4 s for the cages). Breaking the ice early just restores the original block (no drops),
+and everything still frozen is reverted when the server stops.
 
 ## How builds reach the gaming PC
 

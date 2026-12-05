@@ -19,7 +19,16 @@ public final class BendingAttachments {
     public static final AttachmentType<Byte> FIRE_STATE = AttachmentRegistry.<Byte>create(Minebending.id("fire_state"), b -> b
             .syncWith(ByteBufCodecs.BYTE.cast(), AttachmentSyncPredicate.all()));
 
+    /** Live waterbending state (shield, see WaterBending bits): not saved, synced so others see the water. */
+    public static final AttachmentType<Byte> WATER_STATE = AttachmentRegistry.<Byte>create(Minebending.id("water_state"), b -> b
+            .syncWith(ByteBufCodecs.BYTE.cast(), AttachmentSyncPredicate.all()));
+
     private BendingAttachments() {}
+
+    public static byte waterState(Player player) {
+        Byte b = player.getAttached(WATER_STATE);
+        return b == null ? 0 : b;
+    }
 
     public static byte fireState(Player player) {
         Byte b = player.getAttached(FIRE_STATE);

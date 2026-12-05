@@ -5,6 +5,8 @@ import dev.minebending.bending.Element;
 import dev.minebending.earth.BentBlockEntity;
 import dev.minebending.earth.EarthTags;
 import dev.minebending.network.BendPayload;
+import dev.minebending.water.WaterBending;
+import dev.minebending.water.WaterOrbEntity;
 import java.util.List;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.Minecraft;
@@ -68,6 +70,29 @@ public final class ClientBending {
         BlockHitResult hit = mc.level.clip(new ClipContext(origin, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, mc.player));
         return hit.getType() == HitResult.Type.BLOCK
                 && EarthTags.isBendable(mc.level, hit.getBlockPos(), mc.level.getBlockState(hit.getBlockPos()));
+    }
+
+    // ------------------------------------------------------------------------------------------------ water
+    public static boolean isWaterbender() {
+        LocalPlayer p = Minecraft.getInstance().player;
+        return p != null && BendingAttachments.is(p, Element.WATER);
+    }
+
+    /** The water orb the local player currently holds in that hand (as synced from the server). */
+    public static @Nullable WaterOrbEntity heldOrb(InteractionHand hand) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return null;
+        int me = mc.player.getId();
+        List<WaterOrbEntity> list = mc.level.getEntitiesOfClass(WaterOrbEntity.class, mc.player.getBoundingBox().inflate(20),
+                e -> e.isHeld() && e.hand() == hand && e.ownerEntityId() == me);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    /** Could the local player draw water along this ray (same rule as the server)? */
+    public static boolean aimsAtWater(Vec3 origin, Vec3 dir) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null || dir.lengthSqr() < 1e-6) return false;
+        return WaterBending.findSource(mc.level, mc.player, origin, dir.normalize()) != null;
     }
 
     public static void send(BendPayload.Action action, InteractionHand hand, Vec3 origin, Vec3 direction, Vec3 velocity) {

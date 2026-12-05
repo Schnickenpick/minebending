@@ -3,6 +3,7 @@ package dev.minebending.registry;
 import dev.minebending.Minebending;
 import dev.minebending.earth.BentBlockEntity;
 import dev.minebending.fire.FireballEntity;
+import dev.minebending.water.WaterOrbEntity;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -27,6 +28,14 @@ public final class ModEntities {
                     .fireImmune()
                     .clientTrackingRange(8)
                     .updateInterval(2));
+
+    public static final EntityType<WaterOrbEntity> WATER_ORB = register("water_orb",
+            EntityType.Builder.<WaterOrbEntity>of(WaterOrbEntity::new, MobCategory.MISC)
+                    .sized(0.5f, 0.5f)
+                    .noLootTable()
+                    .noSummon()
+                    .clientTrackingRange(8)
+                    .updateInterval(1));          // every tick: held orbs follow the hand smoothly
 
     private ModEntities() {}
 
