@@ -16,6 +16,7 @@ public final class ServerNetworking {
         PayloadTypeRegistry.serverboundPlay().register(BendPayload.TYPE, BendPayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(FxPayload.TYPE, FxPayload.CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ChooseElementPayload.TYPE, ChooseElementPayload.CODEC);
+        dev.minebending.bending.BendingHud.init();          // HUD payload + per-tick sender
         ServerPlayNetworking.registerGlobalReceiver(ChooseElementPayload.TYPE,
                 (payload, context) -> BendingCommands.setElement(context.player(), payload.element()));
         // Fabric runs play payload handlers on the server thread

@@ -30,12 +30,14 @@ public class MinebendingClient implements ClientModInitializer {
             WaterFx.play(payload);
         });
         DesktopControls.init();
+        dev.minebending.client.hud.BendingHudOverlay.init();
 
         boolean vivecraft = FabricLoader.getInstance().isModLoaded("vivecraft");
         if (vivecraft) VrBending.init();       // VrBending references Vivecraft classes: only touch it when present
 
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             DesktopControls.tick(mc);
+            dev.minebending.client.hud.BendingHudOverlay.tick(mc);
             FireFx.tick(mc);
             AirFx.tick(mc);
             WaterFx.tick(mc);

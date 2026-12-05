@@ -7,6 +7,8 @@ import java.util.UUID;
 /** Per-player move cooldowns in server ticks (not saved; a relog resets them, which is fine). */
 public final class Cooldowns {
     private static final Map<UUID, Map<String, Long>> READY_AT = new HashMap<>();
+    /** Length of the last cooldown started per move (read-only bookkeeping for the HUD). */
+    private static final Map<UUID, Map<String, Integer>> TOTAL = new HashMap<>();
 
     private Cooldowns() {}
 
@@ -16,6 +18,7 @@ public final class Cooldowns {
         Long ready = moves.get(move);
         if (ready != null && now < ready) return false;
         moves.put(move, now + cooldownTicks);
+        TOTAL.computeIfAbsent(player, k -> new HashMap<>()).put(move, cooldownTicks);
         return true;
     }
 
@@ -26,7 +29,31 @@ public final class Cooldowns {
         return ready == null || now >= ready;
     }
 
-    public static void clear(UUID player) { READY_AT.remove(player); }
+    /** Moves of this player still cooling down: move key, ticks remaining, cooldown length (for the HUD). */
+    public static void forEachActive(UUID player, long now, ActiveConsumer consumer) {
+        Map<String, Long> moves = READY_AT.get(player);
+        if (moves == null) return;
+        Map<String, Integer> totals = TOTAL.getOrDefault(player, Map.of());
+        for (Map.Entry<String, Long> e : moves.entrySet()) {
+            long remaining = e.getValue() - now;
+            if (remaining <= 0) continue;
+            int total = Math.max((int) remaining, totals.getOrDefault(e.getKey(), (int) remaining));
+            consumer.accept(e.getKey(), (int) remaining, total);
+        }
+    }
 
-    public static void clearAll() { READY_AT.clear(); }
+    @FunctionalInterface
+    public interface ActiveConsumer {
+        void accept(String move, int remaining, int total);
+    }
+
+    public static void clear(UUID player) {
+        READY_AT.remove(player);
+        TOTAL.remove(player);
+    }
+
+    public static void clearAll() {
+        READY_AT.clear();
+        TOTAL.clear();
+    }
 }

@@ -144,6 +144,10 @@ public final class FireBending {
         if (!canBend(player)) return false;
         State s = state(player);
         if (s.fuel <= 0 || drowned(player, player.position())) return false;
+        if (!s.jets) {
+            Vec3 feet = player.position();
+            player.level().playSound(null, feet.x, feet.y, feet.z, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.7f, 0.8f);
+        }
         s.jets = true;
         sync(player, s);
         return true;
@@ -443,9 +447,16 @@ public final class FireBending {
     private static void tickJets(ServerPlayer player, State s) {
         if (s.jets) {
             player.resetFallDistance();
+            Vec3 feet = player.position();
+            if (s.fuel % 6 == 0) {                                // low roar while jetting (sound only)
+                player.level().playSound(null, feet.x, feet.y, feet.z, SoundEvents.BLAZE_BURN, SoundSource.PLAYERS, 0.5f, 0.6f);
+            }
             if (--s.fuel <= 0 || underwater(player)) {
                 s.jets = false;
                 sync(player, s);
+                if (s.fuel <= 0) {                                // out of fuel: sputter
+                    player.level().playSound(null, feet.x, feet.y, feet.z, SoundEvents.FIRE_EXTINGUISH, SoundSource.PLAYERS, 0.5f, 1.3f);
+                }
             }
         } else if (player.onGround()) {
             s.fuel = JET_FUEL;
@@ -471,6 +482,24 @@ public final class FireBending {
     public static int fuel(Player player) { State s = STATES.get(player.getUUID()); return s == null ? JET_FUEL : s.fuel; }
 
     public static int heat(Player player) { State s = STATES.get(player.getUUID()); return s == null ? 0 : s.heat; }
+
+    /** HUD: ticks of flamethrower overheat left (0 = can flame). */
+    public static int overheatTicks(Player player) {
+        State s = STATES.get(player.getUUID());
+        return s == null ? 0 : (int) Math.max(0, s.overheatedUntil - player.level().getGameTime());
+    }
+
+    /** HUD: is the flamethrower burning right now? */
+    public static boolean flaming(Player player) { State s = STATES.get(player.getUUID()); return s != null && s.flameHand != null; }
+
+    /** HUD: is the player jetting right now? */
+    public static boolean jetting(Player player) { State s = STATES.get(player.getUUID()); return s != null && s.jets; }
+
+    /** HUD: ticks the current lightning charge has been gathering, -1 when not charging. */
+    public static int lightningHeldTicks(Player player) {
+        State s = STATES.get(player.getUUID());
+        return s == null || s.lightningSince < 0 ? -1 : (int) (player.level().getGameTime() - s.lightningSince);
+    }
 
     /** Head in water? Checks the block at eye height directly (doesn't depend on the player having ticked). */
     public static boolean underwater(Player player) {

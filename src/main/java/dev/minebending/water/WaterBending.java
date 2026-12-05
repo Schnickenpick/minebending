@@ -456,5 +456,13 @@ public final class WaterBending {
 
     public static boolean wavesRunning() { return !WAVES.isEmpty(); }
 
+    /** HUD: is the shield up / ticks of rest left after it ran out. */
+    public static boolean shielding(Player player) { State s = STATES.get(player.getUUID()); return s != null && s.shield; }
+
+    public static int exhaustedTicks(Player player) {
+        State s = STATES.get(player.getUUID());
+        return s == null ? 0 : (int) Math.max(0, s.exhaustedUntil - player.level().getGameTime());
+    }
+
     private static boolean isFinite(Vec3 v) { return Double.isFinite(v.x) && Double.isFinite(v.y) && Double.isFinite(v.z); }
 }

@@ -37,6 +37,17 @@ public class ElementScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Decide later"), b -> onClose())
                 .bounds(cx - 60, top + 2 * (BUTTON_H + GAP) + 12, 120, BUTTON_H)
                 .build());
+        addRenderableWidget(Button.builder(hudLabel(), b -> {
+                    dev.minebending.client.hud.HudConfig.cycle();
+                    b.setMessage(hudLabel());
+                })
+                .bounds(cx - 75, top + 3 * (BUTTON_H + GAP) + 12, 150, BUTTON_H)
+                .tooltip(Tooltip.create(Component.literal("Where the bending HUD (cooldowns, heat, fuel, shield...) sits. In VR it is on Vivecraft's HUD panel.")))
+                .build());
+    }
+
+    private static Component hudLabel() {
+        return Component.literal("HUD: " + dev.minebending.client.hud.HudConfig.anchor().label);
     }
 
     private void choose(Element e) {
@@ -54,6 +65,8 @@ public class ElementScreen extends Screen {
         String sub = current == null ? "Hover a button to see its moves. You can change later with K."
                 : "Current: " + name(current) + "bending. Hover a button to see its moves.";
         g.centeredText(font, sub, width / 2, top - 20, 0xFFAAAAAA);
+        g.centeredText(font, "Cooldowns and meters appear in a small HUD. /bending info lists your moves.",
+                width / 2, top + 4 * (BUTTON_H + GAP) + 14, 0xFF888888);
     }
 
     @Override

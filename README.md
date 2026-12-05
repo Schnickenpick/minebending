@@ -16,6 +16,14 @@ When you first join a world, a screen asks you to pick an element (reopen it any
 `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
 `/bending choose earth <players>`). All four elements have moves.
 
+**HUD**: while you bend, a small panel left of the hotbar shows moves that are cooling down (icon, seconds left,
+recharge strip in your element's colour; per-hand moves show each hand as one half) and your element's meters:
+flamethrower heat, jet fuel and lightning charge, shield stamina, air jumps left, held water orbs or earth blocks.
+It only appears while something is cooling down or in use and fades out afterwards. Move it (left/right of the
+hotbar, top left, hidden) with the *HUD* button on the element screen (**K**), or in
+`config/minebending-hud.properties`. In VR it sits on Vivecraft's HUD panel (which can be put on the wrist in
+Vivecraft's settings). `/bending info` lists your moves with their gestures and default keys.
+
 ### Earth
 
 **VR** (Vivecraft): bending uses the **grip** button of an **empty hand** (holding an item = normal Minecraft; the
