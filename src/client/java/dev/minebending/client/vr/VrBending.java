@@ -3,7 +3,9 @@ package dev.minebending.client.vr;
 import dev.minebending.Minebending;
 import dev.minebending.client.ClientBending;
 import dev.minebending.earth.EarthBending;
+import dev.minebending.client.fx.AirFx;
 import dev.minebending.client.fx.FireFx;
+import dev.minebending.gesture.AirGestureRecognizer;
 import dev.minebending.gesture.FireGestureRecognizer;
 import dev.minebending.gesture.GestureEvent;
 import dev.minebending.gesture.GestureRecognizer;
@@ -23,7 +25,7 @@ import org.vivecraft.api.data.VRBodyPartData;
 import org.vivecraft.api.data.VRPose;
 
 /**
- * VR bending (earth + fire). Only loaded when Vivecraft is installed (see MinebendingClient).
+ * VR bending (earth, fire, air). Only loaded when Vivecraft is installed (see MinebendingClient).
  *
  * <p>While an earthbender's hand is empty, its grip button belongs to bending (Vivecraft's "interact" for that hand,
  * instead of scrolling the hotbar). Hand poses go into the {@link GestureRecognizer} every tick; recognized gestures
@@ -33,6 +35,7 @@ public final class VrBending {
     private static final Map<InteractionHand, Boolean> GRIP = new EnumMap<>(InteractionHand.class);
     private static final GestureRecognizer RECOGNIZER = new GestureRecognizer();
     private static final FireGestureRecognizer FIRE = new FireGestureRecognizer();
+    private static final AirGestureRecognizer AIR = new AirGestureRecognizer();
 
     private VrBending() {}
 
@@ -52,7 +55,8 @@ public final class VrBending {
 
         @Override
         public boolean isActive(LocalPlayer player, InteractionHand hand, Vec3 handPos) {
-            return (ClientBending.isEarthbender() || ClientBending.isFirebender()) && player.getItemInHand(hand).isEmpty();
+            return (ClientBending.isEarthbender() || ClientBending.isFirebender() || ClientBending.isAirbender())
+                    && player.getItemInHand(hand).isEmpty();
         }
 
         @Override
@@ -85,6 +89,7 @@ public final class VrBending {
         VRClientAPI api = VRClientAPI.instance();
         boolean active = mc.player != null && api.isVRActive();
         if (!active || !ClientBending.isFirebender()) stopFire();
+        if (!active || !ClientBending.isAirbender()) stopAir();
         if (!active || !ClientBending.isEarthbender()) RECOGNIZER.reset();
         if (!active) return;
         VRPose room = api.getPostTickRoomPose();
@@ -92,6 +97,10 @@ public final class VrBending {
         if (room == null || world == null) return;
         if (ClientBending.isFirebender()) {
             tickFire(mc, api, room, world);
+            return;
+        }
+        if (ClientBending.isAirbender()) {
+            tickAir(mc, api, room, world);
             return;
         }
         if (!ClientBending.isEarthbender()) return;
@@ -159,6 +168,68 @@ public final class VrBending {
         for (FireGestureRecognizer.Event e : FIRE.reset()) {
             Action a = e.type() == FireGestureRecognizer.Type.JETS_STOP ? Action.JETS_STOP : Action.FLAME_STOP;
             ClientBending.send(a, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- air
+    private static void tickAir(Minecraft mc, VRClientAPI api, VRPose room, VRPose world) {
+        Vec head = toVec(room.getHead().getPos());
+        Vec look = toVec(room.getHead().getDir());
+        AirGestureRecognizer.Sample main = airSample(room, InteractionHand.MAIN_HAND, head, look);
+        AirGestureRecognizer.Sample off = airSample(room, InteractionHand.OFF_HAND, head, look);
+        for (AirGestureRecognizer.Event e : AIR.tick(main, off)) {
+            InteractionHand hand = e.hand() == AirGestureRecognizer.Hand.MAIN ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            VRBodyPartData h = world.getHand(hand);
+            Vec3 headPos = world.getHead().getPos();
+            Vec3 worldDir = roomToWorld(room, world, toVec3(e.direction()));
+            switch (e.type()) {
+                case BLAST -> ClientBending.send(Action.AIR_BLAST, hand, h.getPos(), worldDir, Vec3.ZERO);
+                case JUMP -> {
+                    ClientBending.send(Action.AIR_JUMP, hand, headPos, worldDir, Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), 0.1f);
+                }
+                case SHIELD_START -> ClientBending.send(Action.SHIELD_START, hand, headPos, worldDir, Vec3.ZERO);
+                case SHIELD_STOP -> ClientBending.send(Action.SHIELD_STOP, hand, headPos, worldDir, Vec3.ZERO);
+                case TORNADO -> {
+                    ClientBending.send(Action.TORNADO, hand, headPos, worldDir, Vec3.ZERO);
+                    api.triggerHapticPulse(VRBodyPart.fromInteractionHand(InteractionHand.OFF_HAND), 0.1f);
+                }
+            }
+            api.triggerHapticPulse(VRBodyPart.fromInteractionHand(hand), 0.05f);
+        }
+        // wisps of air swirl around a gripping hand: air is ready
+        if (mc.level != null) {
+            for (InteractionHand hand : InteractionHand.values()) {
+                if (GRIP.getOrDefault(hand, false)) AirFx.palm(mc.level, world.getHand(hand).getPos());
+            }
+        }
+    }
+
+    private static AirGestureRecognizer.Sample airSample(VRPose room, InteractionHand hand, Vec head, Vec look) {
+        VRBodyPartData r = room.getHand(hand);
+        return new AirGestureRecognizer.Sample(GRIP.getOrDefault(hand, false), toVec(r.getPos()), head, look);
+    }
+
+    /**
+     * Room space and world space differ by a turn about the vertical axis (snap/smooth turning). Rotate a room-space
+     * direction into the world by the yaw difference between the head's room and world directions.
+     */
+    private static Vec3 roomToWorld(VRPose room, VRPose world, Vec3 v) {
+        Vec3 r = room.getHead().getDir(), w = world.getHead().getDir();
+        if (r.x * r.x + r.z * r.z < 0.01 || w.x * w.x + w.z * w.z < 0.01) {     // looking straight up/down: use the hand
+            r = room.getHand(InteractionHand.MAIN_HAND).getDir();
+            w = world.getHand(InteractionHand.MAIN_HAND).getDir();
+        }
+        double a = Math.atan2(w.x, w.z) - Math.atan2(r.x, r.z);
+        double cos = Math.cos(a), sin = Math.sin(a);
+        return new Vec3(v.x * cos + v.z * sin, v.y, -v.x * sin + v.z * cos);
+    }
+
+    private static void stopAir() {
+        for (AirGestureRecognizer.Event e : AIR.reset()) {
+            if (e.type() == AirGestureRecognizer.Type.SHIELD_STOP) {
+                ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+            }
         }
     }
 

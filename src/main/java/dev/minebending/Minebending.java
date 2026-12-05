@@ -1,5 +1,6 @@
 package dev.minebending;
 
+import dev.minebending.air.AirBending;
 import dev.minebending.bending.BendingAttachments;
 import dev.minebending.bending.BendingCommands;
 import dev.minebending.bending.Cooldowns;
@@ -30,11 +31,13 @@ public class Minebending implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             TerrainRaiser.tick();
             FireBending.tick(server);
+            AirBending.tick(server);
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             TerrainRaiser.clear();
             Cooldowns.clearAll();
             FireBending.clearAll();
+            AirBending.clearAll();
         });
         LOGGER.info("Minebending loaded");
     }

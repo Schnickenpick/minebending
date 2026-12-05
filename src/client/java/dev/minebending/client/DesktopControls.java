@@ -15,11 +15,11 @@ import org.lwjgl.glfw.GLFW;
  * Keyboard/mouse bending (non-VR players, and testing on the laptop). Everything aims with the crosshair. The same
  * four keys do different things per element (rebindable in Controls):
  * <pre>
- *        Earth              Fire
- *   R    lift / throw       fire blast
- *   X    drop               flamethrower (hold)
- *   V    pillar             fire jets (hold, steer with the mouse)
- *   G    wall               fire nova
+ *        Earth              Fire                                   Air
+ *   R    lift / throw       fire blast                             air blast
+ *   X    drop               flamethrower (hold)                    air shield (hold)
+ *   V    pillar             fire jets (hold, steer with the mouse) air jump
+ *   G    wall               fire nova                              tornado
  * </pre>
  */
 public final class DesktopControls {
@@ -34,6 +34,7 @@ public final class DesktopControls {
     private static final double DESKTOP_THROW_SPEED = 7.0;
 
     private static boolean flameSent, jetsSent;
+    private static boolean shieldSent;
 
     private DesktopControls() {}
 
@@ -48,14 +49,17 @@ public final class DesktopControls {
         if (p == null || mc.gui.screen() != null) {
             drain();
             stopChannels();
+            stopAir();
             return;
         }
         Vec3 eye = p.getEyePosition();
         Vec3 look = p.getLookAngle();
         if (ClientBending.isEarthbender()) earth(eye, look);
         else if (ClientBending.isFirebender()) fire(p, eye, look);
+        else if (ClientBending.isAirbender()) air(eye, look);
         else drain();
         if (!ClientBending.isFirebender()) stopChannels();
+        if (!ClientBending.isAirbender()) stopAir();
     }
 
     private static void earth(Vec3 eye, Vec3 look) {
@@ -99,6 +103,30 @@ public final class DesktopControls {
             Vec3 flat = new Vec3(look.x, 0, look.z);
             ClientBending.applyJetThrust(p, new Vec3(flat.x * 0.8, 1.0, flat.z * 0.8));
         }
+    }
+
+    private static void air(Vec3 eye, Vec3 look) {
+        while (MOVE_1.consumeClick()) {
+            // push from the right hand, aimed at the crosshair point
+            Vec3 side = new Vec3(-look.z, 0, look.x).normalize().scale(0.3);
+            Vec3 from = eye.add(side).add(0, -0.25, 0);
+            Vec3 target = eye.add(look.scale(20));
+            ClientBending.send(Action.AIR_BLAST, InteractionHand.MAIN_HAND, from, target.subtract(from).normalize(), Vec3.ZERO);
+        }
+        while (MOVE_3.consumeClick()) ClientBending.send(Action.AIR_JUMP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        while (MOVE_4.consumeClick()) ClientBending.send(Action.TORNADO, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+        while (MOVE_2.consumeClick()) { }
+
+        boolean shield = MOVE_2.isDown();
+        if (shield != shieldSent) {
+            ClientBending.send(shield ? Action.SHIELD_START : Action.SHIELD_STOP, InteractionHand.MAIN_HAND, eye, look, Vec3.ZERO);
+            shieldSent = shield;
+        }
+    }
+
+    private static void stopAir() {
+        if (shieldSent) ClientBending.send(Action.SHIELD_STOP, InteractionHand.MAIN_HAND, Vec3.ZERO, new Vec3(0, 0, 1), Vec3.ZERO);
+        shieldSent = false;
     }
 
     /** Make sure no flame/jets keep running when a menu opens or the element changes. */

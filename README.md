@@ -10,10 +10,10 @@ Bending in Minecraft, built for VR with [Vivecraft](https://www.vivecraft.org/).
 | Vivecraft | 26.2-1.3.15 |
 | Java | 25 |
 
-## How to bend (v0.3: earth + fire)
+## How to bend (v0.4: earth, fire, air)
 
 Pick your element: `/bending choose earth` (`/bending info`, `/bending clear`; ops can set it for others:
-`/bending choose earth <players>`). Earth and fire have moves; air and water can be chosen but do nothing yet.
+`/bending choose earth <players>`). Earth, fire and air have moves; water can be chosen but does nothing yet.
 
 ### Earth
 
@@ -47,6 +47,19 @@ Each hand can hold its own block. Controllers vibrate on lift, throw and impact.
 Fire burns and knocks back mobs and players but **never sets blocks on fire** (no burned-down houses). Underwater it
 just hisses into steam. All effects are particles generated on each player's own PC; turn *Particles* down in video
 settings if VR frame rate suffers.
+
+### Air
+
+`/bending choose air`. Grip of an empty hand again; wisps of air swirl around your hand while you hold grip.
+
+| Move | VR | Keyboard |
+|---|---|---|
+| Air blast | Hold grip and shove your hand forward (the way you're looking). A gust knocks mobs and players back, blows out fire and sends arrows and fire blasts flying the way you pushed. Each hand ~2 per second. | R |
+| Air shield | Hold both grips and spread your arms wide, hold still for a moment. A sphere of wind pushes everything away and bounces projectiles back. Up to 5 s, then you need a short breather. Let go or bring your hands together to stop. | hold X |
+| Air jump | Hold both grips and push both hands down fast. Launches you up and the way you look; works once more in mid-air. No fall damage until you land. | V (jumps where you look) |
+| Tornado | Hold both grips and sweep both hands sideways together. A whirlwind drifts forward, lifts and spins mobs, then flings them out. | G |
+
+Air pushes and lifts but does no direct damage (falls still hurt) and **never moves or breaks blocks**.
 
 Earth blocks: dirt, grass, stone types, sand, gravel, clay, mud, terracotta, sandstone, netherrack, basalt, end
 stone and similar (`data/minebending/tags/block/earthbendable.json`). Never chests or other block entities, never
