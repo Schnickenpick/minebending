@@ -18,6 +18,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** Lightning: charge rules, strike, chaining, water conduction, overload. (Mock players are creative: no self-damage checks.) */
 public class LightningGameTests {
+    /** 16x8x16 of air: the 11x11 test floors would spill out of the default 8x8 area into neighbouring tests. */
+    private static final String ARENA = "minebending-gametest:arena";
+
     private static void floor(GameTestHelper h) {
         for (int x = 0; x < 11; x++) for (int z = 0; z < 11; z++) h.setBlock(x, 1, z, Blocks.STONE);
     }
@@ -45,7 +48,7 @@ public class LightningGameTests {
 
     private static int charge(GameTestHelper h) { return FireBending.lightningChargeTicks(h.getLevel()); }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void chargedStrikeHitsAndChains(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -63,7 +66,7 @@ public class LightningGameTests {
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void strikeBeforeChargedFizzles(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -78,7 +81,7 @@ public class LightningGameTests {
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void strikeWithoutChargeDoesNothing(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -86,7 +89,7 @@ public class LightningGameTests {
         h.succeed();
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void onlyFirebendersMakeLightning(GameTestHelper h) {
         floor(h);
         check(h, !FireBending.lightningCharge(bender(h, Element.AIR, 3.5, 3.5)), "airbender can't");
@@ -94,7 +97,7 @@ public class LightningGameTests {
         h.succeed();
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void strikeHasCooldown(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -106,7 +109,7 @@ public class LightningGameTests {
         });
     }
 
-    @GameTest(maxTicks = 300)
+    @GameTest(structure = ARENA, maxTicks = 300)
     public void holdingTooLongOverloads(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 5.5);
@@ -118,7 +121,7 @@ public class LightningGameTests {
         });
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void waterConducts(GameTestHelper h) {
         floor(h);
         for (int x = 3; x < 10; x++) for (int z = 5; z < 11; z++) h.setBlock(x, 1, z, Blocks.WATER);
@@ -133,7 +136,7 @@ public class LightningGameTests {
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void noLightningUnderwater(GameTestHelper h) {
         for (int x = 0; x < 5; x++) for (int z = 0; z < 5; z++) {
             h.setBlock(x, 1, z, Blocks.STONE);

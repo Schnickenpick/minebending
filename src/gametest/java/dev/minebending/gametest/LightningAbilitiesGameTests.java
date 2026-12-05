@@ -24,6 +24,9 @@ import net.minecraft.world.phys.Vec3;
  * themselves; whether a bolt was caught shows in where it went next (pigs) and in the stance being used up.
  */
 public class LightningAbilitiesGameTests {
+    /** 16x8x16 of air: the 11x11 test floors would spill out of the default 8x8 area into neighbouring tests. */
+    private static final String ARENA = "minebending-gametest:arena";
+
     private static void floor(GameTestHelper h) {
         for (int x = 0; x < 11; x++) for (int z = 0; z < 11; z++) h.setBlock(x, 1, z, Blocks.STONE);
     }
@@ -54,7 +57,7 @@ public class LightningAbilitiesGameTests {
     private static int charge(GameTestHelper h) { return FireBending.lightningChargeTicks(h.getLevel()); }
 
     // ------------------------------------------------------------------------------------------- redirection
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void redirectSendsTheBoltOnward(GameTestHelper h) {
         floor(h);
         ServerPlayer attacker = bender(h, Element.FIRE, 5.5, 0.5);
@@ -66,14 +69,14 @@ public class LightningAbilitiesGameTests {
         check(h, FireBending.lightningCharge(attacker), "attacker charges");
         h.runAfterDelay(charge(h) + 2, () -> {
             check(h, FireBending.lightningStrike(attacker, InteractionHand.MAIN_HAND, attacker.getEyePosition(), at(attacker, iroh)), "strike");
-            check(h, !LightningAbilities.inRedirectStance(iroh), "the stance caught the bolt (used up)");
+            check(h, !LightningAbilities.inRedirectStance(iroh), "the stance caught the bolt (used up); iroh hp " + iroh.getHealth() + " look " + iroh.getLookAngle() + " pigs " + nearAttacker.getHealth() + "/" + nearIroh.getHealth());
             check(h, hurt(nearAttacker, a), "redirected bolt came back and jumped to the pig by the attacker (" + nearAttacker.getHealth() + ")");
             check(h, nearIroh.getHealth() == b, "nothing jumped off the redirecting bender (" + nearIroh.getHealth() + ")");
             h.succeed();
         });
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void redirectFacingAwayTakesTheHit(GameTestHelper h) {
         floor(h);
         ServerPlayer attacker = bender(h, Element.FIRE, 5.5, 0.5);
@@ -92,7 +95,7 @@ public class LightningAbilitiesGameTests {
         });
     }
 
-    @GameTest(maxTicks = 120)
+    @GameTest(structure = ARENA, maxTicks = 120)
     public void redirectStanceLapses(GameTestHelper h) {
         floor(h);
         ServerPlayer iroh = bender(h, Element.FIRE, 5.5, 5.5);
@@ -106,7 +109,7 @@ public class LightningAbilitiesGameTests {
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void redirectRules(GameTestHelper h) {
         floor(h);
         check(h, !LightningAbilities.redirectStart(bender(h, Element.AIR, 2.5, 2.5), InteractionHand.MAIN_HAND), "airbenders can't");
@@ -121,7 +124,7 @@ public class LightningAbilitiesGameTests {
     }
 
     // --------------------------------------------------------------------------------------------- call down
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void callDownInAStormHitsTheArea(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -144,7 +147,7 @@ public class LightningAbilitiesGameTests {
         });
     }
 
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void callDownNeedsAStorm(GameTestHelper h) {
         floor(h);
         if (h.getLevel().isThundering()) {         // the test world happens to be stormy: nothing to check here
@@ -157,13 +160,13 @@ public class LightningAbilitiesGameTests {
         FireBending.lightningCharge(p);
         h.runAfterDelay(charge(h) + 2, () -> {
             check(h, !LightningAbilities.callDown(p, InteractionHand.MAIN_HAND, p.getEyePosition(), at(p, target)), "no storm, no bolt from the sky");
-            check(h, target.getHealth() == t, "pig unharmed");
+            check(h, target.getHealth() == t, "pig unharmed (" + target.getHealth() + " by " + target.getLastDamageSource() + " at " + target.position() + ")");
             check(h, !FireBending.lightningCharging(p), "the charge fizzled away");
             h.succeed();
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void callDownBeforeChargedFizzles(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 0.5);
@@ -175,13 +178,13 @@ public class LightningAbilitiesGameTests {
             boolean ok = LightningAbilities.callDown(p, InteractionHand.MAIN_HAND, p.getEyePosition(), at(p, target));
             LightningAbilities.TEST_STORM.remove(p.getUUID());
             check(h, !ok, "too early");
-            check(h, target.getHealth() == t, "pig unharmed");
+            check(h, target.getHealth() == t, "pig unharmed (" + target.getHealth() + " by " + target.getLastDamageSource() + " at " + target.position() + ")");
             h.succeed();
         });
     }
 
     // ------------------------------------------------------------------------------------------------- burst
-    @GameTest(maxTicks = 100)
+    @GameTest(structure = ARENA, maxTicks = 100)
     public void burstShocksEverythingAround(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 5.5);
@@ -199,7 +202,7 @@ public class LightningAbilitiesGameTests {
         });
     }
 
-    @GameTest
+    @GameTest(structure = ARENA)
     public void burstNeedsAFullCharge(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 5.5, 5.5);
