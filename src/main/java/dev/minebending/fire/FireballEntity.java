@@ -37,8 +37,8 @@ import org.jspecify.annotations.Nullable;
  */
 public class FireballEntity extends Entity implements net.minecraft.world.entity.projectile.ItemSupplier {
     public static final int MAX_TICKS = 30;
-    public static final float DIRECT_DAMAGE = 6.0f;
-    public static final float SPLASH_DAMAGE = 2.0f;
+    public static final float DIRECT_DAMAGE = 9.0f;
+    public static final float SPLASH_DAMAGE = 4.0f;
     public static final double SPLASH_RADIUS = 1.8;
 
     private static final EntityDataAccessor<Integer> DATA_OWNER_ID = SynchedEntityData.defineId(FireballEntity.class, EntityDataSerializers.INT);

@@ -171,7 +171,7 @@ public class FireGameTests {
     public void novaBlastsEverythingAway(GameTestHelper h) {
         floor(h);
         ServerPlayer p = bender(h, Element.FIRE, 4.5, 4.5);
-        Pig[] pigs = {pig(h, 6, 4, true), pig(h, 2, 4, true), pig(h, 4, 6, true)};
+        Pig[] pigs = {pig(h, 7, 4, true), pig(h, 1, 4, true), pig(h, 4, 7, true)};   // far enough to survive the hit
         Vec3 center = p.position();
         double[] startDist = new double[3];
         for (int i = 0; i < 3; i++) startDist[i] = pigs[i].position().distanceTo(center);

@@ -39,7 +39,7 @@ Each hand can hold its own block. Controllers vibrate on lift, throw and impact.
 
 | Move | VR | Keyboard |
 |---|---|---|
-| Fire blast | Hold grip and punch. Alternate fists for a barrage (each fist ~3 per second). | R |
+| Fire blast | Hold grip and punch. Alternate fists for a barrage (each fist once per second). | R |
 | Flamethrower | Hold grip, stretch your arm out and hold it steady; aim by moving your hand. Up to 4 s, then it overheats briefly. Pull your arm in or let go to stop. | hold X |
 | Fire jets | Hold both grips and point both hands at the ground. Tilt your hands to steer. 3 s of fuel, refills when you land; no fall damage while jetting. | hold V (steer with the mouse) |
 | Fire nova | Hold both grips and slam both hands down. A ring of fire blasts everything around you away. | G |

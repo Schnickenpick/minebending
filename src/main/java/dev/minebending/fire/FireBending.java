@@ -32,19 +32,19 @@ import org.jspecify.annotations.Nullable;
  */
 public final class FireBending {
     public static final double BLAST_SPEED = 1.3;        // blocks/tick
-    public static final int BLAST_COOLDOWN = 7;          // per hand: alternate fists for a barrage
+    public static final int BLAST_COOLDOWN = 20;         // per hand (1 s): alternating fists gives ~2 blasts/s
 
     public static final double FLAME_RANGE = 6.5;
     private static final double FLAME_COS = Math.cos(Math.toRadians(20));
     public static final int FLAME_MAX_HEAT = 80;         // 4 s of continuous fire
     public static final int OVERHEAT_TICKS = 50;
-    private static final float FLAME_DAMAGE = 1.5f;
+    private static final float FLAME_DAMAGE = 2.5f;
 
     public static final int JET_FUEL = 60;               // 3 s in the air, refills on the ground
 
     public static final double NOVA_RADIUS = 5.0;
     public static final int NOVA_COOLDOWN = 60;
-    private static final float NOVA_DAMAGE = 5.0f;
+    private static final float NOVA_DAMAGE = 10.0f;
 
     /** Synced state bits (see {@link BendingAttachments#FIRE_STATE}): what other clients should draw. */
     public static final byte FLAME_MAIN = 1, FLAME_OFF = 2, JETS = 4;
@@ -159,7 +159,7 @@ public final class FireBending {
             Vec3 away = e.position().subtract(center).multiply(1, 0, 1);
             double dist = away.length();
             if (dist > NOVA_RADIUS) continue;
-            double strength = 1.0 - dist / NOVA_RADIUS * 0.6;            // 100 % at the centre, 40 % at the edge
+            double strength = 1.0 - dist / NOVA_RADIUS * 0.4;            // 100 % at the centre, 60 % at the edge
             Vec3 push = dist > 1e-3 ? away.scale(1.0 / dist) : player.getLookAngle().multiply(1, 0, 1).normalize();
             FireballEntity.hurt(level, e, (float) (NOVA_DAMAGE * strength), push.scale(1.4 * strength).add(0, 0.3, 0), player);
         }
