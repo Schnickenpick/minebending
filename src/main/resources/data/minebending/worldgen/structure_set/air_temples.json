@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 1847262031,
+    "separation": 20,
+    "spacing": 48
+  },
+  "structures": [
+    {
+      "structure": "minebending:air_temple",
+      "weight": 1
+    }
+  ]
+}

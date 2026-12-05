@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:jigsaw",
+  "biomes": "#minebending:has_structure/air_temple",
+  "max_distance_from_center": 80,
+  "size": 3,
+  "spawn_overrides": {},
+  "start_height": {
+    "absolute": 208
+  },
+  "start_pool": "minebending:air_temple/core",
+  "step": "surface_structures",
+  "terrain_adaptation": "none",
+  "use_expansion_hack": false
+}
